@@ -1,6 +1,6 @@
-# Clear Choices / 明示抉择 — Guixu: Mortal Realm (0.15.5)
+# Clear Choices / 明示抉择 — Guixu: Mortal Realm (0.15.10)
 
-A lightweight, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting `0.15.5`) that dynamically previews the actual mechanical consequences of event, encounter, visitor, and dialogue choices inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`).
+A lightweight, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting `0.15.10`) that dynamically previews the actual mechanical consequences of event, encounter, visitor, and dialogue choices inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`).
 
 ---
 
