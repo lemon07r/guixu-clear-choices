@@ -1,45 +1,27 @@
-[h1]Clear Choices — Outcome Preview / 明示抉择（选项后果预览） (v0.1.2)[/h1]
-
 Dynamically previews the actual mechanical consequences of road events, beast encounters, visitor/door choices, opening recollection, and mainline/side-story dialogues directly inside the game's native hover tooltips—with zero game-state or RNG mutation.
-
 [h2]Features[/h2]
 [list]
-[*][b]Road Events & Encounters:[/b] displays exact Spirit Stones, items (including realm-tier scaling and pack-full warnings), vitality loss ([code]%[/code] and exact HP), mood (after composure reduction), days spent, karma, lifespan, practice progress, permanent/timed effects, Qiyu clues, and relationship ripples (including circle size and enmity risk).
-[*][b]Situations & Skill Contests:[/b] respects Spirit Sense ([i]SeesThrough[/i]); when hidden, merges mechanically identical branches and shows exact [code]%[/code] probabilities. Skill/trait contests show exact success [code]%[/code] alongside both success and failure outcomes.
-[*][b]Beast Encounters:[/b] calculates and displays exact escape odds ([code]100%[/code] when outmatched, otherwise exact capped [code]%[/code]) and ambush/spoil risks.
-[*][b]Mainline, Side-Story & Recollection:[/b] uses a side-effect-isolated, zero-mutation dry-run ([code]WorldSnapshot[/code] diff) so new chapters, Rootless mode, and future game updates work automatically without hardcoded descriptions.
-[*][b]Zero Mutation:[/b] never modifies world state, never consumes or shifts RNG, and suppresses ledger and diagnostic callbacks during previews.
+[*][b]Road Events & Encounters:[/b] exact Spirit Stones, items (with realm-tier scaling and pack-full warnings), vitality loss (% and exact HP), mood (after composure reduction), days spent, karma, lifespan, practice progress, permanent/timed effects, Qiyu clues, and relationship ripples (circle size and enmity risk).
+[*][b]Situations & Skill Contests:[/b] respects Spirit Sense ([i]SeesThrough[/i]); when hidden, merges mechanically identical branches and shows exact % odds. Skill/trait contests show exact success % alongside both success and failure outcomes.
+[*][b]Beast Encounters:[/b] exact escape odds ([b]100%[/b] when outmatched, otherwise exact capped %) plus ambush and spoil risks.
+[*][b]Mainline, Side-Story & Recollection:[/b] side-effect-isolated, zero-mutation dry-run (immutable snapshot diff) so new chapters, Rootless mode, and future updates work automatically without hardcoded text.
+[*][b]Zero Mutation:[/b] never alters world state, never consumes or shifts RNG, and suppresses ledger and diagnostic callbacks during previews.
 [/list]
-
 [h2]Controls & Compatibility[/h2]
 [list]
-[*][b]Bilingual (EN / ZH):[/b] automatically follows the game's active language.
-[*][b]Settings Panel:[/b] press [b]F7[/b] in-game to toggle [i]Enabled[/i], [i]Road & Encounters[/i], [i]Mainline & Story[/i], [i]Hidden Details[/i], and [i]Reveal Hidden Situations[/i]. Customize the hotkey anytime via [code]hotkey[/code] in [code]config.json[/code].
+[*][b]Settings & Bilingual (EN / ZH):[/b] follows the game language automatically. Press [b]F7[/b] in-game to toggle [i]Enabled[/i], [i]Road & Encounters[/i], [i]Mainline & Story[/i], [i]Hidden Details[/i], and [i]Reveal Hidden Situations[/i], or change [b]hotkey[/b] in [i]config.json[/i].
 [*][b]Compatibility:[/b] built and verified for game [b]v0.15.10[/b]. As a Harmony code mod, modded saves are stored separately and Steam achievements are disabled for modded runs.
+[*][b]Open Source (MIT):[/b] [url=https://github.com/lemon07r/guixu-clear-choices]GitHub — source code, headless verification bench & issues[/url]
 [/list]
-
-[h2]Open Source (MIT)[/h2]
-[url=https://github.com/lemon07r/guixu-clear-choices]GitHub: source code, headless verification bench, and issue tracker[/url]
-
 [hr][/hr]
-
-[h1]简体中文简介[/h1]
-悬停路途事件、奇遇、妖兽遭遇、登门拜访、开局回忆与主支线剧情选项时，在游戏原生提示卡中动态显示实际数值与隐藏后果（适配版本 [b]0.15.10[/b]），绝对零状态与随机数污染。
-
-[h2]主要功能[/h2]
+[h2]简体中文简介[/h2]
+悬停路途事件、奇遇、妖兽遭遇、登门拜访、开局回忆与主支线剧情选项时，在游戏原生提示卡中动态显示实际数值与隐藏后果（适配版本 [b]v0.15.10[/b]），绝对零状态与随机数污染。
 [list]
-[*][b]奇遇与路途事件：[/b]准确显示灵石、物品（含境界缩放与行囊满提示）、气血（百分比与实际 HP）、心境（含定力减免后数值）、耗时天数、业力、寿元、修炼进度、永久或限时状态、奇遇线索，以及好感/结仇波及圈人数与风险。
+[*][b]奇遇与路途事件：[/b]准确显示灵石、物品（含境界缩放与行囊满提示）、气血（百分比与实际 HP）、心境（含定力减免后数值）、耗时天数、业力、寿元、修炼进度、永久/限时状态、奇遇线索，以及好感/结仇波及圈人数与风险。
 [*][b]局势概率与判定：[/b]尊重灵识识破；未识破时自动合并相同后果的分支并显示精确百分比，判定类选项同时展示成功率与成功/失败双方后果。
-[*][b]妖兽遭遇：[/b]精确计算并显示「避走」脱身成功率与失手突袭风险。
-[*][b]主支线与回忆：[/b]采用副作用隔离的只读沙盒推演（[code]WorldSnapshot[/code] 差异对比），自动适配全部主线、支线、无根模式及未来版本更新，无需硬编码文案。
+[*][b]妖兽遭遇：[/b]精确计算并显示「避走」脱身成功率（压制时 100%，否则精确上限概率）与失手突袭风险。
+[*][b]主支线与回忆：[/b]采用副作用隔离的只读沙盒推演（只读快照差异对比），自动适配全部主线、支线、无根模式及未来版本更新，无需硬编码文案。
 [*][b]绝对零污染：[/b]不修改世界状态、不消耗或偏移随机数、不触发额外账本与诊断回调。
+[*][b]设置与兼容：[/b]自动跟随游戏中英文设置；游戏中按 [b]F7[/b] 打开设置面板（总开关、路途与遭遇、主支线剧情、隐藏细节、显示未识破局势），可在 [i]config.json[/i] 的 [b]hotkey[/b] 字段自定义快捷键。基于游戏 [b]v0.15.10[/b] 验证；作为 Harmony 代码模组，模组存档独立保存且该存档无法解锁 Steam 成就。
+[*][b]开源地址（MIT）：[/b][url=https://github.com/lemon07r/guixu-clear-choices]GitHub 仓库、无头测试工具与源码[/url]
 [/list]
-
-[h2]操作与兼容性[/h2]
-[list]
-[*][b]双语支持：[/b]自动跟随游戏当前中英文语言设置。
-[*][b]快捷键设置：[/b]游戏中按 [b]F7[/b] 打开设置面板（总开关、路途与遭遇、主支线剧情、隐藏细节、显示未识破局势），可在 [code]config.json[/code] 的 [code]hotkey[/code] 字段自定义快捷键。
-[*][b]兼容性：[/b]基于游戏 [b]v0.15.10[/b] 构建与验证。作为 Harmony 代码模组，模组存档将独立保存且该存档无法解锁 Steam 成就。
-[/list]
-
-开源地址（MIT 协议）：[url=https://github.com/lemon07r/guixu-clear-choices]GitHub 仓库、无头测试工具与源码[/url]
