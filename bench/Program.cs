@@ -57,12 +57,22 @@ internal static class Program
         WorldSnapshot world = CreateTestWorld(catalog, mainLineOff: false);
         WorldSnapshot rootlessWorld = CreateTestWorld(catalog, mainLineOff: true);
 
+        if (args.Contains("--dump-progression"))
+        {
+            ProgressionDump.PrintFullReport(catalog, world);
+            return 0;
+        }
+
         VerifyRecollection(catalog, world);
         VerifyAllRoadEvents(catalog, world);
         VerifyMainlineDryRun(catalog, world, rootlessWorld);
         VerifyTravelEncounters(catalog, world);
         VerifyBilingualAndLedgerParsing(catalog, world);
         VerifyHotkeyParsing();
+        ProgressionDump.VerifyFoundationPlatforms(catalog, world, Assert);
+        string worldBeforeJson = JsonSerializer.Serialize(world);
+        WaveVerification.RunAll(catalog, world, Assert);
+        Assert(JsonSerializer.Serialize(world) == worldBeforeJson, "WorldSnapshot mutated during WaveVerification!");
 
         if (_failures > 0)
         {
@@ -400,7 +410,15 @@ internal static class Program
         var mod = new InstalledMod(manifest, modDir);
         var gameBin = Path.Combine(gameDir, "data_Xgame_linuxbsd_x86_64");
         var alc = new AssemblyLoadContext("ModVerify", isCollectible: true);
+        var swOut = new StringWriter();
+        var origOut = Console.Out;
+        Console.SetOut(swOut);
         var res = ModCode.Load(new[] { mod }, alc, gameFolder: gameBin);
+        Console.SetOut(origOut);
+
+        string loaderLog = swOut.ToString();
+        Console.Write(loaderLog);
+
         if (res.Problems.Count > 0)
         {
             foreach (var p in res.Problems)
@@ -409,7 +427,18 @@ internal static class Program
             }
             return 1;
         }
-        Console.WriteLine($"ModCode.Load OK: loaded=[{string.Join(", ", res.Loaded)}], problems=0");
+        if (!loaderLog.Contains("GUIXU_CLEAR_CHOICES_READY", StringComparison.Ordinal))
+        {
+            Console.Error.WriteLine("FAIL: GUIXU_CLEAR_CHOICES_READY was not emitted during ModCode.Load!");
+            return 1;
+        }
+        if (loaderLog.Contains("PATCH_MISSING", StringComparison.Ordinal) ||
+            loaderLog.Contains("FIELD_MISSING", StringComparison.Ordinal))
+        {
+            Console.Error.WriteLine("FAIL: One or more Harmony patches or FieldRefs failed to bind!");
+            return 1;
+        }
+        Console.WriteLine($"ModCode.Load OK: loaded=[{string.Join(", ", res.Loaded)}], problems=0, patches=ALL_BOUND");
         return 0;
     }
 }

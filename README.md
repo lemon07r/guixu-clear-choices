@@ -1,21 +1,34 @@
-# Clear Choices / 明示抉择 — Guixu: Mortal Realm (0.15.10)
+# Clear Choices — Mechanical Transparency & Outcome Previews / 明示抉择 — 机制透明与后果预览 (0.15.10)
 
-A lightweight, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting `0.15.10`) that dynamically previews the actual mechanical consequences of event, encounter, visitor, and dialogue choices inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`).
+A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting `0.15.10`) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
 
 ---
 
-## Features
+## Features (v0.2.0)
 
-- **Native Tooltip Integration**: Renders color-coded gains, losses, and notes directly inside the game's built-in `ItemTooltip` ledger when hovering over choice buttons.
-- **Broad Coverage**:
-  - **Road Events (`road.*`)**: Exact Spirit Stones, items (with realm-tier scaling & pack-full warnings), vitality loss (both `%` and exact HP), mood (after composure reduction), days spent, karma, lifespan, practice progress, permanent/timed effects, Qiyu clues, and relationship ripples (including circle size & enmity risk).
-  - **Uncertain Situations & Contests**: Respects Spirit Sense (`SeesThrough`). When a situation is not yet seen through, merges mechanically identical branches and displays exact normalized `%` odds; for skill/trait contests (`bluff`, `face`, `persuade`, `grab`, etc.), shows exact success `%` and both success and failure outcomes.
-  - **Beast Encounters (`travel_encounter`)**: Displays exact escape probability (`100%` if outmatched, otherwise exact capped `%`) and ambush/spoil details.
-  - **Mainline, Side-Story, Qiyu & Recollection (`MainlineDialoguePanel` / `recall:*`)**: Uses a side-effect-isolated, zero-mutation dry-run (`MainlineService.Act` / `RootlessMainlineService.Act` + `WorldSnapshot` diff) so new chapters and future updates work automatically without hardcoded descriptions.
-  - **Door & Visitor Choices (`InteractionPanel`)**: Previews visitor, debt, loan, vendetta, and seclusion choice consequences.
-- **Zero State or RNG Mutation**: Never mutates `WorldSnapshot`, never advances RNG state, and suppresses `CashLedger.Sink` and diagnostic hooks during dry-runs.
-- **Bilingual (EN / ZH)**: Automatically follows the game's active locale.
-- **Runtime Config (`F7`)**: Toggle `Enabled`, `ShowRoadAndEncounters`, `ShowMainlineDialogues`, `ShowHiddenDetails`, and `RevealHiddenSituations` in-game; persisted to `mod/config.json` (customize `hotkey` there if desired, e.g. `"F7"`, `"Shift+F9"`, `"Ctrl+Shift+C"`).
+- **Choice Outcome Previews**:
+  - **Road Events (`road.*`)**: Exact Spirit Stones, items (with realm-tier scaling & pack-full warnings), vitality loss (`%` & exact HP), mood (after composure reduction), days spent, karma, lifespan, practice progress, permanent/timed effects, Qiyu clues, and relationship ripples (circle size & enmity risk).
+  - **Uncertain Situations & Contests**: Respects Spirit Sense (`SeesThrough`). Merges mechanically identical branches with exact normalized `%` odds; shows exact success `%` and both success/failure outcomes for skill/trait contests.
+  - **Beast Encounters (`travel_encounter`)**: Exact escape probability (`100%` if outmatched, otherwise exact capped `%`) and ambush/spoil risks.
+  - **Mainline, Side-Story, Qiyu & Recollection (`MainlineDialoguePanel` / `recall:*`)**: Side-effect-isolated, zero-mutation dry-run (`MainlineService.Act` / `RootlessMainlineService.Act` + `WorldSnapshot` diff) that automatically adapts to new chapters and Rootless mode.
+  - **Door & Visitor Choices (`InteractionPanel`)**: Previews visitor, debt, loan, vendetta, and seclusion consequences.
+- **Progression & Breakthrough Transparency**:
+  - **Foundation Platforms & 7×4 Guide**: Live mark-allocation projection (`RealmCoreRules.ResolvePlatform`), remaining requirements, tie/threshold rules, Mind Power artifact gates, and an in-game 7×4 platform comparison modal (`FoundationComparePanel`) with live reachability badges.
+  - **Upper Realms & Breakthrough Prep**: Golden Core (4-class culling, accurate halved `hunyuan` bonus), Nascent Soul (accurate multi-trait halving), Primordial Spirit (`clan` stroke scaling `0.5 + 0.5 * clan/10` and 7 Insight conditions), and Breakthrough Prep (live `CoreForm`, `Fortune`, `Difficulty`, and `Soul` modifiers, wasted-treasure warnings, and `金丹→元婴` min-2 trap).
+- **Nested Keyword Hover Tooltips**: Hover `[url=item:...]` links inside `ItemTooltip` to display a compact secondary preview card without leaving or clicking away; respects `ItemCodex.Recognizes` discovery fog by default.
+- **Lore & Knowledge Puppet Accuracy Corrections**: Clarifies outdated or inaccurate vanilla explanations in `CommsPanel.PuppetTopicAnswer` and `ItemTooltip.TermOf("突破成色")` without altering underlying gameplay.
+- **Build, Gear, Roots & Pill Pool**: Live affix stacking behavior (`AffixStackRules`), `+0.5×` spiritual root cultivation demand shift, Mind Power Artifact Slot 2/3 gates, Status Resist/Swiftness evasion mechanics, and Pill Pool capacity/toxin decay formulas.
+- **Combat, Crafting, Economy, Social & World Mechanics**:
+  - Pre-battle `BattleFaceoff` stakes/multipliers/capture rules and `MethodPanel` scaling (`Might` vs `Dao`), flat-damage non-crit/lifesteal rule, and live Mana cost discount (`90%` cap).
+  - Forge quality/waste odds, GearRefine pity (`+10%`/fail) & tier-up Wonder note, Shop unappraised/scarcity/repute modifiers, Auction persuasion/threat scores, Stone Gambling Sense/cut rules, Medicine Trial odds, Array energy falloff, Beast Tribulation warnings, and Gift/Organization formulas.
+- **Zero State or RNG Mutation**: Never mutates `WorldSnapshot`, never advances RNG state, and suppresses `CashLedger.Sink` and diagnostic callbacks during dry-runs.
+- **Bilingual (EN / ZH) & Runtime Config (`F7`)**: Automatically follows the game's active locale. Press **F7** in-game (customizable via `hotkey` in `mod/config.json`) to toggle all 11 settings across feature groups; fog-revealing options (`RevealHiddenSituations`, `RevealUnknownCodexItems`) default to **off**.
+
+---
+
+## Companion Mod
+
+Pair with **[Smarter Auto Combat (+ Auto-Tame)](https://steamcommunity.com/sharedfiles/filedetails/?id=3850344539)** — upgrades player-side auto-combat AI across all 13 schools with optional beast auto-taming while leaving enemy AI and skill numbers untouched.
 
 ---
 
@@ -26,7 +39,7 @@ A lightweight, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Re
    ```bash
    dotnet build mod/src/clear.choices.csproj -c Release
    ```
-   Copy `mod/` into `<GameDir>/mods/clear.choices/` (or pack a `.zip` and install from file).
+   Copy `mod/mod.json`, `mod/preview.png`, and `mod/code/clear.choices.dll` into `<GameDir>/mods/clear.choices/`.
 
 ---
 
@@ -39,6 +52,7 @@ dotnet build bench/ClearChoicesBench.csproj -c Release
 GAME_DIR="$HOME/.local/share/Steam/steamapps/common/GuixuMortalRealm"
 "$GAME_DIR/dotnet/dotnet" --roll-forward Major bench/bin/Release/net8.0/ClearChoicesBench.dll
 "$GAME_DIR/dotnet/dotnet" --roll-forward Major bench/bin/Release/net8.0/ClearChoicesBench.dll --verify-loader
+"$GAME_DIR/dotnet/dotnet" --roll-forward Major bench/bin/Release/net8.0/ClearChoicesBench.dll --dump-progression
 ```
 
 ---

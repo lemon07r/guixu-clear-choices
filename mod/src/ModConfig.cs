@@ -32,6 +32,27 @@ public sealed class ModConfig
     [JsonPropertyName("revealHiddenSituations")]
     public bool RevealHiddenSituations { get; set; } = false;
 
+    [JsonPropertyName("showProgressionPreviews")]
+    public bool ShowProgressionPreviews { get; set; } = true;
+
+    [JsonPropertyName("showNestedKeywordTooltips")]
+    public bool ShowNestedKeywordTooltips { get; set; } = true;
+
+    [JsonPropertyName("revealUnknownCodexItems")]
+    public bool RevealUnknownCodexItems { get; set; } = false;
+
+    [JsonPropertyName("showBuildAndGearDetails")]
+    public bool ShowBuildAndGearDetails { get; set; } = true;
+
+    [JsonPropertyName("showCombatDetails")]
+    public bool ShowCombatDetails { get; set; } = true;
+
+    [JsonPropertyName("showCraftAndTradeDetails")]
+    public bool ShowCraftAndTradeDetails { get; set; } = true;
+
+    [JsonPropertyName("showSocialAndWorldDetails")]
+    public bool ShowSocialAndWorldDetails { get; set; } = true;
+
     [JsonPropertyName("hotkey")]
     public string Hotkey { get; set; } = "F7";
 

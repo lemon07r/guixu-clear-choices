@@ -17,68 +17,45 @@ internal static class ChoiceTooltipPatches
     private static readonly ConditionalWeakTable<EventPrompt, IReadOnlyDictionary<string, string>> PromptPreviews = new();
 
     private static readonly AccessTools.FieldRef<EventScrollPanel, EventPrompt?>? EventPromptRef =
-        SafeFieldRef<EventScrollPanel, EventPrompt?>("_prompt");
+        PatchUtil.SafeFieldRef<EventScrollPanel, EventPrompt?>("_prompt");
     private static readonly AccessTools.FieldRef<EventScrollPanel, List<Button>>? EventButtonsRef =
-        SafeFieldRef<EventScrollPanel, List<Button>>("_optionButtons");
+        PatchUtil.SafeFieldRef<EventScrollPanel, List<Button>>("_optionButtons");
 
     private static readonly AccessTools.FieldRef<MainlineDialoguePanel, ScreenContext>? MainlineContextRef =
-        SafeFieldRef<MainlineDialoguePanel, ScreenContext>("_context");
+        PatchUtil.SafeFieldRef<MainlineDialoguePanel, ScreenContext>("_context");
     private static readonly AccessTools.FieldRef<MainlineDialoguePanel, MainlinePrompt?>? MainlinePromptRef =
-        SafeFieldRef<MainlineDialoguePanel, MainlinePrompt?>("_prompt");
+        PatchUtil.SafeFieldRef<MainlineDialoguePanel, MainlinePrompt?>("_prompt");
     private static readonly AccessTools.FieldRef<MainlineDialoguePanel, bool>? MainlineChoosingRef =
-        SafeFieldRef<MainlineDialoguePanel, bool>("_choosing");
+        PatchUtil.SafeFieldRef<MainlineDialoguePanel, bool>("_choosing");
     private static readonly AccessTools.FieldRef<MainlineDialoguePanel, VBoxContainer>? MainlineChoicesRef =
-        SafeFieldRef<MainlineDialoguePanel, VBoxContainer>("_choices");
+        PatchUtil.SafeFieldRef<MainlineDialoguePanel, VBoxContainer>("_choices");
 
     private static readonly AccessTools.FieldRef<InteractionPanel, ScreenContext>? DoorContextRef =
-        SafeFieldRef<InteractionPanel, ScreenContext>("_context");
+        PatchUtil.SafeFieldRef<InteractionPanel, ScreenContext>("_context");
     private static readonly AccessTools.FieldRef<InteractionPanel, PendingChoiceEvent?>? DoorChoiceRef =
-        SafeFieldRef<InteractionPanel, PendingChoiceEvent?>("_door");
+        PatchUtil.SafeFieldRef<InteractionPanel, PendingChoiceEvent?>("_door");
     private static readonly AccessTools.FieldRef<InteractionPanel, bool>? DoorChoosingRef =
-        SafeFieldRef<InteractionPanel, bool>("_choosing");
+        PatchUtil.SafeFieldRef<InteractionPanel, bool>("_choosing");
     private static readonly AccessTools.FieldRef<InteractionPanel, List<Button>>? DoorButtonsRef =
-        SafeFieldRef<InteractionPanel, List<Button>>("_optionButtons");
+        PatchUtil.SafeFieldRef<InteractionPanel, List<Button>>("_optionButtons");
 
     public static void Apply(Harmony harmony)
     {
-        TryPatch(harmony,
+        PatchUtil.TryPatch(harmony,
             AccessTools.Method(typeof(EventPromptFactory), nameof(EventPromptFactory.Choice)),
-            nameof(AfterEventPromptChoice));
+            typeof(ChoiceTooltipPatches), postfix: nameof(AfterEventPromptChoice));
 
-        TryPatch(harmony,
+        PatchUtil.TryPatch(harmony,
             AccessTools.Method(typeof(EventScrollPanel), "Fill"),
-            nameof(AfterEventScrollFill));
+            typeof(ChoiceTooltipPatches), postfix: nameof(AfterEventScrollFill));
 
-        TryPatch(harmony,
+        PatchUtil.TryPatch(harmony,
             AccessTools.Method(typeof(MainlineDialoguePanel), "Continue"),
-            nameof(AfterMainlineContinue));
+            typeof(ChoiceTooltipPatches), postfix: nameof(AfterMainlineContinue));
 
-        TryPatch(harmony,
+        PatchUtil.TryPatch(harmony,
             AccessTools.Method(typeof(InteractionPanel), "ShowDoor"),
-            nameof(AfterInteractionShowDoor));
-    }
-
-    private static void TryPatch(Harmony harmony, System.Reflection.MethodBase? target, string postfixName)
-    {
-        if (target == null)
-        {
-            Console.WriteLine($"GUIXU_CLEAR_CHOICES_PATCH_MISSING: {postfixName}");
-            return;
-        }
-        harmony.Patch(target, postfix: new HarmonyMethod(typeof(ChoiceTooltipPatches), postfixName));
-    }
-
-    private static AccessTools.FieldRef<T, TField>? SafeFieldRef<T, TField>(string name)
-    {
-        try
-        {
-            return AccessTools.FieldRefAccess<T, TField>(name);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"GUIXU_CLEAR_CHOICES_FIELD_MISSING ({typeof(T).Name}.{name}): {ex.Message}");
-            return null;
-        }
+            typeof(ChoiceTooltipPatches), postfix: nameof(AfterInteractionShowDoor));
     }
 
     private static void AfterEventPromptChoice(ScreenContext context, WorldSnapshot? world, PendingChoiceEvent choice, ref EventPrompt __result)
@@ -133,7 +110,7 @@ internal static class ChoiceTooltipPatches
                 }
 
                 if (btn.HasMeta("clear_choices_applied")) continue;
-                btn.TooltipText = MergeTooltip(btn.TooltipText, preview);
+                btn.TooltipText = PatchUtil.MergeTooltip(btn.TooltipText, preview);
                 btn.SetMeta("clear_choices_applied", true);
                 btn.SetMeta("tooltip_title", opt.Label);
             }
@@ -178,11 +155,11 @@ internal static class ChoiceTooltipPatches
                 if (string.IsNullOrEmpty(preview)) continue;
 
                 if (btn.HasMeta("clear_choices_applied")) continue;
-                btn.TooltipText = MergeTooltip(btn.TooltipText, preview);
+                btn.TooltipText = PatchUtil.MergeTooltip(btn.TooltipText, preview);
                 btn.SetMeta("clear_choices_applied", true);
                 string title = !string.IsNullOrEmpty(btn.Text)
                     ? btn.Text
-                    : (FindChildLabelText(btn) ?? PreviewText.T(opt.Label));
+                    : (PatchUtil.FindChildLabelText(btn) ?? PreviewText.T(opt.Label));
                 btn.SetMeta("tooltip_title", title);
             }
         }
@@ -222,11 +199,11 @@ internal static class ChoiceTooltipPatches
                 if (!previews.TryGetValue(opt.Id, out string? preview) || string.IsNullOrEmpty(preview)) continue;
 
                 if (btn.HasMeta("clear_choices_applied")) continue;
-                btn.TooltipText = MergeTooltip(btn.TooltipText, preview);
+                btn.TooltipText = PatchUtil.MergeTooltip(btn.TooltipText, preview);
                 btn.SetMeta("clear_choices_applied", true);
                 string title = !string.IsNullOrEmpty(btn.Text)
                     ? btn.Text
-                    : (FindChildLabelText(btn) ?? PreviewText.T(opt.Label));
+                    : (PatchUtil.FindChildLabelText(btn) ?? PreviewText.T(opt.Label));
                 btn.SetMeta("tooltip_title", title);
             }
         }
@@ -234,23 +211,6 @@ internal static class ChoiceTooltipPatches
         {
             Console.WriteLine("GUIXU_CLEAR_CHOICES_DOOR_ERR: " + ex.Message);
         }
-    }
-
-    private static string? FindChildLabelText(Node root)
-    {
-        foreach (Node child in root.GetChildren())
-        {
-            if (child is Label lbl && !string.IsNullOrWhiteSpace(lbl.Text))
-            {
-                return lbl.Text;
-            }
-            string? nested = FindChildLabelText(child);
-            if (nested != null)
-            {
-                return nested;
-            }
-        }
-        return null;
     }
 
     private static EventOption? MatchEventOption(
@@ -270,15 +230,5 @@ internal static class ChoiceTooltipPatches
             if (byId.TryGetValue(id, out var opt)) return opt;
         }
         return index >= 0 && index < options.Count ? options[index] : null;
-    }
-
-    private static string MergeTooltip(string? existing, string preview)
-    {
-        string lead = (existing ?? string.Empty).Trim();
-        if (lead.Length == 0)
-        {
-            return preview;
-        }
-        return lead + "\n" + preview;
     }
 }

@@ -52,10 +52,10 @@ internal static class ClearChoicesPanel
             AnchorRight = 0.5f,
             AnchorTop = 0.5f,
             AnchorBottom = 0.5f,
-            OffsetLeft = -460f,
-            OffsetRight = 460f,
-            OffsetTop = -340f,
-            OffsetBottom = 340f
+            OffsetLeft = -480f,
+            OffsetRight = 480f,
+            OffsetTop = -380f,
+            OffsetBottom = 380f
         };
         panel.AddThemeStyleboxOverride("panel", InkSkin.SharedPanel());
         layer.AddChild(panel);
@@ -67,32 +67,17 @@ internal static class ClearChoicesPanel
         padding.AddThemeConstantOverride("margin_bottom", 28);
         panel.AddChild(padding);
 
-        var body = new VBoxContainer();
-        body.AddThemeConstantOverride("separation", 14);
-        padding.AddChild(body);
-
-        _layer = layer;
-        _panel = panel;
-        _body = body;
-    }
-
-    private static void Rebuild()
-    {
-        if (_body == null || !GodotObject.IsInstanceValid(_body))
-        {
-            return;
-        }
-        foreach (Node child in _body.GetChildren())
-        {
-            _body.RemoveChild(child);
-            child.QueueFree();
-        }
+        var root = new VBoxContainer();
+        root.AddThemeConstantOverride("separation", 12);
+        padding.AddChild(root);
 
         var header = new HBoxContainer();
         header.AddThemeConstantOverride("separation", 12);
-        _body.AddChild(header);
+        root.AddChild(header);
 
-        var title = MakeLabel("Clear Choices / 明示抉择", UiType.Tier.Title, InkSkin.Rooms.Gold);
+        var title = MakeLabel(
+            "Clear Choices — Mechanical Transparency / 明示抉择 — 机制透明",
+            UiType.Tier.Title, InkSkin.Rooms.Gold);
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         title.VerticalAlignment = VerticalAlignment.Center;
         header.AddChild(title);
@@ -114,19 +99,72 @@ internal static class ClearChoicesPanel
         };
         header.AddChild(close);
 
-        _body.AddChild(new HSeparator());
+        root.AddChild(new HSeparator());
+
+        var scroll = new ScrollContainer
+        {
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        root.AddChild(scroll);
+
+        var body = new VBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
+        body.AddThemeConstantOverride("separation", 10);
+        scroll.AddChild(body);
+
+        root.AddChild(new HSeparator());
+        root.AddChild(MakeLabel(
+            $"{ClearChoicesMod.HotkeyDisplay}: Toggle panel (config.json). Hover any choice, stat, or keyword for live mechanical details.",
+            UiType.Tier.Caption, InkSkin.Rooms.Muted));
+
+        _layer = layer;
+        _panel = panel;
+        _body = body;
+    }
+
+    private static void Rebuild()
+    {
+        if (_body == null || !GodotObject.IsInstanceValid(_body))
+        {
+            return;
+        }
+        foreach (Node child in _body.GetChildren())
+        {
+            _body.RemoveChild(child);
+            child.QueueFree();
+        }
 
         var cfg = ModConfig.Current;
-        AddToggle("Outcome Previews / 选项后果预览", cfg.Enabled, v => cfg.Enabled = v);
+        AddToggle("Master Switch / 总开关", cfg.Enabled, v => cfg.Enabled = v);
+
+        AddSection("Choices & Story / 选项与剧情");
         AddToggle("Road, Beast & Door Choices / 奇遇、妖兽与登门选项", cfg.ShowRoadAndEncounters, v => cfg.ShowRoadAndEncounters = v);
         AddToggle("Story & Recollection Dialogues / 主支线与回忆对白", cfg.ShowMainlineDialogues, v => cfg.ShowMainlineDialogues = v);
         AddToggle("Hidden Flags, Chains & Ripples / 隐藏标记、后续与波及圈", cfg.ShowHiddenDetails, v => cfg.ShowHiddenDetails = v);
-        AddToggle("Reveal Hidden Situations / 透视未识破局势", cfg.RevealHiddenSituations, v => cfg.RevealHiddenSituations = v);
 
-        _body.AddChild(new HSeparator());
-        _body.AddChild(MakeLabel(
-            $"{ClearChoicesMod.HotkeyDisplay}: Toggle panel (configurable via mod/config.json). Hover any choice for live preview.",
-            UiType.Tier.Caption, InkSkin.Rooms.Muted));
+        AddSection("Progression & UI / 境界与界面");
+        AddToggle("Progression & Breakthroughs / 境界根基与突破透视", cfg.ShowProgressionPreviews, v => cfg.ShowProgressionPreviews = v);
+        AddToggle("Nested Keyword Previews / 词条悬停预览", cfg.ShowNestedKeywordTooltips, v => cfg.ShowNestedKeywordTooltips = v);
+
+        AddSection("Build, Combat & World / 养成、战斗与世界");
+        AddToggle("Build, Gear & Pill Pool / 气运、灵根、装备与药力", cfg.ShowBuildAndGearDetails, v => cfg.ShowBuildAndGearDetails = v);
+        AddToggle("Combat & Skills / 战斗对阵与功法机制", cfg.ShowCombatDetails, v => cfg.ShowCombatDetails = v);
+        AddToggle("Forge, Refine, Shop & Auction / 炼器、商肆与拍卖", cfg.ShowCraftAndTradeDetails, v => cfg.ShowCraftAndTradeDetails = v);
+        AddToggle("World, Arrays, Trials & Social / 赌石、试药、阵法与社交", cfg.ShowSocialAndWorldDetails, v => cfg.ShowSocialAndWorldDetails = v);
+
+        AddSection("Fog Overrides (Opt-in) / 迷雾透视（默认关闭）");
+        AddToggle("Reveal Hidden Situations / 透视未识破局势", cfg.RevealHiddenSituations, v => cfg.RevealHiddenSituations = v);
+        AddToggle("Preview Unrecognized Codex Items / 预览未收录图鉴物品", cfg.RevealUnknownCodexItems, v => cfg.RevealUnknownCodexItems = v);
+    }
+
+    private static void AddSection(string title)
+    {
+        var label = MakeLabel(title, UiType.Tier.Caption, InkSkin.Rooms.Muted);
+        _body?.AddChild(label);
     }
 
     private static void AddToggle(string label, bool value, Action<bool> setter)
@@ -135,7 +173,7 @@ internal static class ClearChoicesPanel
         {
             Text = $"{label}: {(value ? "ON" : "OFF")}",
             FocusMode = Control.FocusModeEnum.None,
-            CustomMinimumSize = new Vector2(0f, 56f),
+            CustomMinimumSize = new Vector2(0f, 48f),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
         };
         UiType.Apply(btn, UiType.Tier.Action);
