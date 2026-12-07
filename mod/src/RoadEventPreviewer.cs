@@ -1,0 +1,400 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Guixu.Stage.Combat;
+using Guixu.Stage.Contracts;
+using Xgame.Application.Beasts;
+using Xgame.Application.Combat;
+using Xgame.Application.Contracts;
+using Xgame.Application.Cultivation;
+using Xgame.Application.Items;
+using Xgame.Application.Society;
+using Xgame.Application.World;
+using Xgame.Domain.Characters;
+using Xgame.Domain.Combat;
+using Xgame.Domain.Content;
+using Xgame.Domain.Decisions;
+using Xgame.Domain.World;
+using Xgame.GodotPresentation.Navigation;
+using Xgame.GodotPresentation.Ui;
+
+namespace ClearChoices;
+
+public static class RoadEventPreviewer
+{
+    public static IReadOnlyDictionary<string, string> BuildPreviews(
+        IContentCatalog content,
+        WorldSnapshot? world,
+        PendingChoiceEvent choice)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (world == null || choice.Options.Count == 0)
+        {
+            return result;
+        }
+
+        if (choice.Kind == "travel_encounter")
+        {
+            BuildTravelEncounterPreviews(content, world, choice, result);
+            return result;
+        }
+
+        if (choice.Kind == "realm_form")
+        {
+            BuildRealmFormPreviews(content, choice, result);
+            return result;
+        }
+
+        EventTemplateDefinition? original = content.Events.ForKind(choice.Kind);
+        if (original != null)
+        {
+            EventTemplateDefinition template = RoadEventRules.ForPlayer(original, world.PlayerCharacter, content);
+            string? castId = template.HasCast ? choice.FigurePersonId : null;
+            WorldCharacter? cast = !string.IsNullOrEmpty(castId) ? world.PersonById(castId) : null;
+            bool isRoad = choice.Kind.StartsWith("road.", StringComparison.Ordinal);
+
+            foreach (EventOptionDefinition uiOpt in choice.Options)
+            {
+                if (uiOpt.Id == RoadEventRules.RecognizedPassOption)
+                {
+                    var lb = new PreviewText.LedgerBuilder();
+                    lb.Group(PreviewText.L("结果预览", "Outcome Preview"));
+                    lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("放行", "Safe passage"), PreviewText.L("无数值变化", "No mechanical effect"));
+                    result[uiOpt.Id] = lb.Build();
+                    continue;
+                }
+
+                EventOptionDefinition opt = template.OptionList.FirstOrDefault(o => o.Id == uiOpt.Id) ?? uiOpt;
+                string preview = BuildTemplateOptionPreview(world, content, template, opt, castId, cast, isRoad);
+                if (!string.IsNullOrEmpty(preview))
+                {
+                    result[uiOpt.Id] = preview;
+                }
+            }
+            return result;
+        }
+
+        // Generic fallback for programmatic PendingChoiceEvents (seclusion, door talks, etc.)
+        WorldCharacter? figCast = !string.IsNullOrEmpty(choice.FigurePersonId) ? world.PersonById(choice.FigurePersonId) : null;
+        foreach (EventOptionDefinition opt in choice.Options)
+        {
+            if (opt.EffectList.Count == 0 && opt.LootContainer == null && string.IsNullOrEmpty(opt.SettlementOwner))
+            {
+                continue;
+            }
+            var lb = new PreviewText.LedgerBuilder();
+            lb.Group(PreviewText.L("结果预览", "Outcome Preview"));
+            AppendResolvedOption(lb, world, content, null, opt, figCast, roadRewardScaling: false);
+            if (lb.HasRows)
+            {
+                result[opt.Id] = lb.Build();
+            }
+        }
+        return result;
+    }
+
+    private static string BuildTemplateOptionPreview(
+        WorldSnapshot world,
+        IContentCatalog content,
+        EventTemplateDefinition template,
+        EventOptionDefinition opt,
+        string? castId,
+        WorldCharacter? cast,
+        bool isRoad)
+    {
+        var lb = new PreviewText.LedgerBuilder();
+        bool showHidden = ModConfig.Current.ShowHiddenDetails;
+
+        if (!opt.HasOutcomes || template.SituationList.Count == 0)
+        {
+            EventOptionDefinition resolved = RoadEventRules.ForYou(template, opt, null, world, content, castId);
+            lb.Group(PreviewText.L("结果预览", "Outcome Preview"));
+            AppendResolvedOption(lb, world, content, template, resolved, cast, isRoad);
+            return lb.Build();
+        }
+
+        List<EventSituationDefinition> eligible = GetEligibleSituations(world, content, template, castId, cast, out bool usedLeans);
+        bool known = ModConfig.Current.RevealHiddenSituations
+            || RoadEventRules.SeesThrough(world, content, castId)
+            || eligible.Count <= 1;
+
+        if (known)
+        {
+            EventSituationDefinition? activeSit = RoadEventRules.SituationOf(world, template, castId, content);
+            if (activeSit != null)
+            {
+                EventOptionDefinition resolved = RoadEventRules.ForYou(template, opt.At(activeSit.Id), activeSit.Id, world, content, castId);
+                string header = RoadEventRules.SeesThrough(world, content, castId)
+                    ? PreviewText.L("结果预览 (灵识识破)", "Outcome Preview (Spirit Sense)")
+                    : PreviewText.L("结果预览", "Outcome Preview");
+                lb.Group(header);
+                AppendResolvedOption(lb, world, content, template, resolved, cast, isRoad);
+                if (opt.HasOutcomes)
+                {
+                    AppendHiddenCostWarning(lb, resolved, world.PlayerCharacter, content);
+                }
+                return lb.Build();
+            }
+        }
+
+        // Unknown situation: compute exact normalized probabilities and merge identical mechanical branches
+        var branches = new List<(double Prob, EventOptionDefinition Resolved)>();
+        if (usedLeans)
+        {
+            double p = 1.0 / eligible.Count;
+            foreach (EventSituationDefinition s in eligible)
+            {
+                branches.Add((p, RoadEventRules.ForYou(template, opt.At(s.Id), s.Id, world, content, castId)));
+            }
+        }
+        else
+        {
+            int totalWeight = Math.Max(1, eligible.Sum(s => Math.Max(0, s.Weight)));
+            foreach (EventSituationDefinition s in eligible)
+            {
+                double p = Math.Max(0, s.Weight) / (double)totalWeight;
+                if (p > 0)
+                {
+                    branches.Add((p, RoadEventRules.ForYou(template, opt.At(s.Id), s.Id, world, content, castId)));
+                }
+            }
+        }
+
+        var merged = new List<(double Prob, EventOptionDefinition Resolved, string Sig)>();
+        foreach (var b in branches)
+        {
+            string sig = SignatureOf(b.Resolved, showHidden);
+            int idx = merged.FindIndex(m => m.Sig == sig);
+            if (idx >= 0)
+            {
+                merged[idx] = (merged[idx].Prob + b.Prob, merged[idx].Resolved, sig);
+            }
+            else
+            {
+                merged.Add((b.Prob, b.Resolved, sig));
+            }
+        }
+
+        if (merged.Count == 1)
+        {
+            lb.Group(PreviewText.L("结果预览", "Outcome Preview"));
+            AppendResolvedOption(lb, world, content, template, merged[0].Resolved, cast, isRoad);
+            AppendHiddenCostWarning(lb, merged[0].Resolved, world.PlayerCharacter, content);
+        }
+        else
+        {
+            for (int i = 0; i < merged.Count; i++)
+            {
+                string pct = Math.Round(merged[i].Prob * 100.0).ToString("0", CultureInfo.InvariantCulture);
+                lb.Group(PreviewText.L($"可能局势 {i + 1} ({pct}%)", $"Possible Outcome {i + 1} ({pct}%)"));
+                AppendResolvedOption(lb, world, content, template, merged[i].Resolved, cast, isRoad);
+            }
+        }
+
+        return lb.Build();
+    }
+
+    private static List<EventSituationDefinition> GetEligibleSituations(
+        WorldSnapshot world,
+        IContentCatalog content,
+        EventTemplateDefinition template,
+        string? castId,
+        WorldCharacter? cast,
+        out bool usedLeans)
+    {
+        usedLeans = false;
+        IReadOnlyList<EventSituationDefinition> pool = template.SituationList;
+        if (pool.Any(s => s.WhenList.Count > 0))
+        {
+            var filtered = pool.Where(s =>
+                EventConditions.Hold(s.When, EventConditionScope.OfSituation(world, content, template.Kind, s.Id, castId))).ToList();
+            if (filtered.Count > 0)
+            {
+                pool = filtered;
+            }
+        }
+
+        if (cast != null && pool.Any(s => s.Leans != null && s.Leans.Count > 0))
+        {
+            usedLeans = true;
+            PersonalityProfile traits = cast.Traits;
+            int Score(EventSituationDefinition s) =>
+                (s.Leans ?? new Dictionary<string, int>()).Sum(pair => pair.Value * PersonalityBias.AxisValue(traits, pair.Key));
+            int best = pool.Max(Score);
+            return pool.Where(s => Score(s) == best).ToList();
+        }
+
+        return pool.ToList();
+    }
+
+    private static void AppendResolvedOption(
+        PreviewText.LedgerBuilder lb,
+        WorldSnapshot world,
+        IContentCatalog content,
+        EventTemplateDefinition? template,
+        EventOptionDefinition opt,
+        WorldCharacter? cast,
+        bool roadRewardScaling)
+    {
+        bool showHidden = ModConfig.Current.ShowHiddenDetails;
+
+        if (opt.Contest != null)
+        {
+            int pct = RoadEventRules.ContestChance(opt.Contest.Kind, world, content, cast);
+            lb.Group(PreviewText.L($"判定成功 ({pct}%)", $"If Succeeds ({pct}%)"));
+            AppendEntries(lb, EffectDescriber.DescribeEffects(
+                world, content, opt.EffectList, cast, template, opt.LootContainer, opt.SettlementOwner, showHidden, roadRewardScaling));
+
+            lb.Group(PreviewText.L($"判定失败 ({100 - pct}%)", $"If Fails ({100 - pct}%)"));
+            var failEffects = opt.Contest.FailEffects ?? new List<EffectInstruction>();
+            if (failEffects.Count == 0)
+            {
+                lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("失败后果", "On Failure"), PreviewText.L("无额外惩罚", "No extra penalty"));
+            }
+            else
+            {
+                AppendEntries(lb, EffectDescriber.DescribeEffects(
+                    world, content, failEffects, cast, template, null, null, showHidden, roadRewardScaling));
+            }
+            return;
+        }
+
+        var entries = EffectDescriber.DescribeEffects(
+            world, content, opt.EffectList, cast, template, opt.LootContainer, opt.SettlementOwner, showHidden, roadRewardScaling);
+        if (entries.Count == 0)
+        {
+            lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("后果", "Effect"), PreviewText.L("无数值变化", "No mechanical effect"));
+        }
+        else
+        {
+            AppendEntries(lb, entries);
+        }
+
+        if (showHidden && template != null && RoadEventRules.IsGoodDeed(template, opt, cast?.PersonId))
+        {
+            lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("隐藏声望", "Hidden Repute"), PreviewText.L("记作善行 (提升名望)", "Counts as good deed"));
+        }
+    }
+
+    private static void AppendEntries(PreviewText.LedgerBuilder lb, List<EffectDescriber.PreviewEntry> entries)
+    {
+        foreach (var e in entries)
+        {
+            lb.Row(e.Tone, e.Label, e.Value);
+        }
+    }
+
+    private static void AppendHiddenCostWarning(
+        PreviewText.LedgerBuilder lb,
+        EventOptionDefinition opt,
+        WorldCharacter player,
+        IContentCatalog content)
+    {
+        RoadEventRules.BearHiddenCosts(opt, player, content, out IReadOnlyList<string> leftBehind);
+        if (leftBehind.Count > 0)
+        {
+            string names = string.Join(", ", leftBehind.Select(PreviewText.T));
+            lb.Tail(PreviewText.L($"行囊满时将遗落：{names}", $"Pack full — left behind: {names}"));
+        }
+    }
+
+    private static string SignatureOf(EventOptionDefinition opt, bool showHidden)
+    {
+        string effs = string.Join(";", opt.EffectList
+            .Where(e => showHidden || (e.Type != EffectType.VarSet && e.Type != EffectType.VarAdd && e.Type != EffectType.EventChain && e.Type != EffectType.NewsLine))
+            .Select(e => $"{e.Type}:{e.Amount}:{e.ItemId}:{e.Scope}:{e.Source}:{e.EventKind}:{e.Key}"));
+        string contest = opt.Contest == null
+            ? ""
+            : $"|C:{opt.Contest.Kind}:{string.Join(";", (opt.Contest.FailEffects ?? new List<EffectInstruction>()).Select(e => $"{e.Type}:{e.Amount}:{e.ItemId}"))}";
+        string loot = opt.LootContainer == null ? "" : $"|L:{opt.LootContainer.BodyItemId}";
+        string owner = string.IsNullOrEmpty(opt.SettlementOwner) ? "" : $"|O:{opt.SettlementOwner}";
+        return effs + contest + loot + owner;
+    }
+
+    private static void BuildTravelEncounterPreviews(
+        IContentCatalog content,
+        WorldSnapshot world,
+        PendingChoiceEvent choice,
+        Dictionary<string, string> result)
+    {
+        if (choice.Identity is not TravelEncounter encounter)
+        {
+            return;
+        }
+        WorldCharacter player = world.PlayerCharacter;
+
+        foreach (EventOptionDefinition opt in choice.Options)
+        {
+            var lb = new PreviewText.LedgerBuilder();
+            if (opt.Id == "avoid")
+            {
+                var ctx = new CombatContext(
+                    content.Items, content.Effects, null, null,
+                    content.CultivationMethods, content.CombatModel, null,
+                    content.Engravings, null, null, content.ArrayModel,
+                    null, null, null, content.CombatFxCatalog)
+                {
+                    Beasts = content.BeastCatalog
+                };
+                Combatant left = CombatService.ToCombatant(player, content.CultivationModel, ctx);
+                Combatant right = EncounterService.PreviewTravelOpponent(player, encounter, content, world.CurrentDate, world.WorldSeed);
+                bool outmatch = EngagementRules.Advantage(left, right) > 0;
+                double baseChance = content.BeastCatalog.EncounterModel.AvoidanceChanceWhenOutmatched
+                    * (encounter.Species.Disposition == "灵兽" ? 1.5 : 1.0);
+                int pct = outmatch ? 100 : (int)Math.Round(Math.Min(0.95, baseChance) * 100.0);
+
+                lb.Group(PreviewText.L("避走概率", "Escape Preview"));
+                lb.Row(outmatch ? TooltipLedger.Tone.Gain : TooltipLedger.Tone.Plain,
+                    PreviewText.L("脱身成算", "Escape Chance"),
+                    outmatch ? PreviewText.L("100% (实力碾压)", "100% (Outmatch)") : $"{pct}%");
+                if (!outmatch)
+                {
+                    lb.Row(TooltipLedger.Tone.Loss,
+                        PreviewText.L("失手后果", "On Failure"),
+                        PreviewText.L("遭妖兽突袭开战 (不可撤退)", "Ambushed combat (no retreat)"));
+                }
+            }
+            else if (opt.Id == "fight")
+            {
+                lb.Group(PreviewText.L("交战详情", "Combat Preview"));
+                lb.Row(TooltipLedger.Tone.Loss,
+                    PreviewText.L("战斗风险", "Risk"),
+                    PreviewText.L("生死相搏 (可尝试撤退)", "Lethal combat (retreat allowed)"));
+                var spoils = BeastSpoilsRules.Most(encounter.Species, player.TierOf("御兽"), content.Items);
+                foreach (var (itemId, qty) in spoils.Take(5))
+                {
+                    lb.Row(TooltipLedger.Tone.Gain, PreviewText.ItemName(content, itemId), $"+≤{qty}");
+                }
+            }
+            else if (opt.Id == "tame")
+            {
+                lb.Group(PreviewText.L("收服后果", "Taming Preview"));
+                lb.Row(TooltipLedger.Tone.Loss,
+                    PreviewText.L("失手后果", "On Failure"),
+                    PreviewText.L("当场开战，妖兽先手 (不可撤退)", "Ambushed combat, beast acts first"));
+            }
+
+            if (lb.HasRows)
+            {
+                result[opt.Id] = lb.Build();
+            }
+        }
+    }
+
+    private static void BuildRealmFormPreviews(
+        IContentCatalog content,
+        PendingChoiceEvent choice,
+        Dictionary<string, string> result)
+    {
+        foreach (EventOptionDefinition opt in choice.Options)
+        {
+            AffixEntry? affix = content.Affixes.EntryById(opt.Id);
+            if (affix == null) continue;
+            var lb = new PreviewText.LedgerBuilder();
+            lb.Group(PreviewText.L("气运详情", "Fortune Preview"));
+            lb.Row(TooltipLedger.Tone.Gain, PreviewText.T(affix.Name), PreviewText.T(affix.Description));
+            result[opt.Id] = lb.Build();
+        }
+    }
+}

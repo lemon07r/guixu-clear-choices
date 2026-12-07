@@ -1,0 +1,284 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Godot;
+using HarmonyLib;
+using Xgame.Application.World;
+using Xgame.Domain.Content;
+using Xgame.Domain.World;
+using Xgame.GodotPresentation.Navigation;
+using Xgame.GodotPresentation.Ui;
+
+namespace ClearChoices;
+
+internal static class ChoiceTooltipPatches
+{
+    private static readonly ConditionalWeakTable<EventPrompt, IReadOnlyDictionary<string, string>> PromptPreviews = new();
+
+    private static readonly AccessTools.FieldRef<EventScrollPanel, EventPrompt?>? EventPromptRef =
+        SafeFieldRef<EventScrollPanel, EventPrompt?>("_prompt");
+    private static readonly AccessTools.FieldRef<EventScrollPanel, List<Button>>? EventButtonsRef =
+        SafeFieldRef<EventScrollPanel, List<Button>>("_optionButtons");
+
+    private static readonly AccessTools.FieldRef<MainlineDialoguePanel, ScreenContext>? MainlineContextRef =
+        SafeFieldRef<MainlineDialoguePanel, ScreenContext>("_context");
+    private static readonly AccessTools.FieldRef<MainlineDialoguePanel, MainlinePrompt?>? MainlinePromptRef =
+        SafeFieldRef<MainlineDialoguePanel, MainlinePrompt?>("_prompt");
+    private static readonly AccessTools.FieldRef<MainlineDialoguePanel, bool>? MainlineChoosingRef =
+        SafeFieldRef<MainlineDialoguePanel, bool>("_choosing");
+    private static readonly AccessTools.FieldRef<MainlineDialoguePanel, VBoxContainer>? MainlineChoicesRef =
+        SafeFieldRef<MainlineDialoguePanel, VBoxContainer>("_choices");
+
+    private static readonly AccessTools.FieldRef<InteractionPanel, ScreenContext>? DoorContextRef =
+        SafeFieldRef<InteractionPanel, ScreenContext>("_context");
+    private static readonly AccessTools.FieldRef<InteractionPanel, PendingChoiceEvent?>? DoorChoiceRef =
+        SafeFieldRef<InteractionPanel, PendingChoiceEvent?>("_door");
+    private static readonly AccessTools.FieldRef<InteractionPanel, bool>? DoorChoosingRef =
+        SafeFieldRef<InteractionPanel, bool>("_choosing");
+    private static readonly AccessTools.FieldRef<InteractionPanel, List<Button>>? DoorButtonsRef =
+        SafeFieldRef<InteractionPanel, List<Button>>("_optionButtons");
+
+    public static void Apply(Harmony harmony)
+    {
+        TryPatch(harmony,
+            AccessTools.Method(typeof(EventPromptFactory), nameof(EventPromptFactory.Choice)),
+            nameof(AfterEventPromptChoice));
+
+        TryPatch(harmony,
+            AccessTools.Method(typeof(EventScrollPanel), "Fill"),
+            nameof(AfterEventScrollFill));
+
+        TryPatch(harmony,
+            AccessTools.Method(typeof(MainlineDialoguePanel), "Continue"),
+            nameof(AfterMainlineContinue));
+
+        TryPatch(harmony,
+            AccessTools.Method(typeof(InteractionPanel), "ShowDoor"),
+            nameof(AfterInteractionShowDoor));
+    }
+
+    private static void TryPatch(Harmony harmony, System.Reflection.MethodBase? target, string postfixName)
+    {
+        if (target == null)
+        {
+            Console.WriteLine($"GUIXU_CLEAR_CHOICES_PATCH_MISSING: {postfixName}");
+            return;
+        }
+        harmony.Patch(target, postfix: new HarmonyMethod(typeof(ChoiceTooltipPatches), postfixName));
+    }
+
+    private static AccessTools.FieldRef<T, TField>? SafeFieldRef<T, TField>(string name)
+    {
+        try
+        {
+            return AccessTools.FieldRefAccess<T, TField>(name);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"GUIXU_CLEAR_CHOICES_FIELD_MISSING ({typeof(T).Name}.{name}): {ex.Message}");
+            return null;
+        }
+    }
+
+    private static void AfterEventPromptChoice(ScreenContext context, WorldSnapshot? world, PendingChoiceEvent choice, ref EventPrompt __result)
+    {
+        if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowRoadAndEncounters)
+        {
+            return;
+        }
+        try
+        {
+            var previews = RoadEventPreviewer.BuildPreviews(context.Content, world, choice);
+            if (previews.Count > 0)
+            {
+                PromptPreviews.AddOrUpdate(__result, previews);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("GUIXU_CLEAR_CHOICES_EVENT_PROMPT_ERR: " + ex.Message);
+        }
+    }
+
+    private static void AfterEventScrollFill(EventScrollPanel __instance)
+    {
+        if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowRoadAndEncounters)
+        {
+            return;
+        }
+        if (EventPromptRef == null || EventButtonsRef == null)
+        {
+            return;
+        }
+        try
+        {
+            EventPrompt? prompt = EventPromptRef(__instance);
+            List<Button> buttons = EventButtonsRef(__instance);
+            if (prompt == null || buttons.Count == 0 || !PromptPreviews.TryGetValue(prompt, out var previews))
+            {
+                return;
+            }
+
+            var byId = prompt.Options.ToDictionary(o => o.Id, StringComparer.Ordinal);
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                Button btn = buttons[i];
+                if (!GodotObject.IsInstanceValid(btn)) continue;
+
+                EventOption? opt = MatchEventOption(btn.Name.ToString(), i, prompt.Options, byId);
+                if (opt == null || !previews.TryGetValue(opt.Id, out string? preview) || string.IsNullOrEmpty(preview))
+                {
+                    continue;
+                }
+
+                if (btn.HasMeta("clear_choices_applied")) continue;
+                btn.TooltipText = MergeTooltip(btn.TooltipText, preview);
+                btn.SetMeta("clear_choices_applied", true);
+                btn.SetMeta("tooltip_title", opt.Label);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("GUIXU_CLEAR_CHOICES_EVENT_FILL_ERR: " + ex.Message);
+        }
+    }
+
+    private static void AfterMainlineContinue(MainlineDialoguePanel __instance)
+    {
+        if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowMainlineDialogues)
+        {
+            return;
+        }
+        if (MainlineContextRef == null || MainlinePromptRef == null || MainlineChoosingRef == null || MainlineChoicesRef == null)
+        {
+            return;
+        }
+        try
+        {
+            if (!MainlineChoosingRef(__instance)) return;
+            MainlinePrompt? prompt = MainlinePromptRef(__instance);
+            ScreenContext context = MainlineContextRef(__instance);
+            VBoxContainer choices = MainlineChoicesRef(__instance);
+            if (prompt == null || prompt.Options.Count == 0) return;
+
+            WorldSnapshot? world = context.GetActiveWorld();
+            if (world == null) return;
+
+            var byId = prompt.Options.ToDictionary(o => o.Id, StringComparer.Ordinal);
+            foreach (Button btn in choices.GetChildren().OfType<Button>())
+            {
+                if (!GodotObject.IsInstanceValid(btn)) continue;
+                string name = btn.Name.ToString();
+                if (!name.StartsWith("StoryChoice_", StringComparison.Ordinal)) continue;
+                string optId = name.Substring("StoryChoice_".Length);
+                if (!byId.TryGetValue(optId, out MainlineOption? opt)) continue;
+
+                string preview = MainlinePreviewer.BuildPreview(world, context.Content, prompt, opt);
+                if (string.IsNullOrEmpty(preview)) continue;
+
+                if (btn.HasMeta("clear_choices_applied")) continue;
+                btn.TooltipText = MergeTooltip(btn.TooltipText, preview);
+                btn.SetMeta("clear_choices_applied", true);
+                string title = !string.IsNullOrEmpty(btn.Text)
+                    ? btn.Text
+                    : (FindChildLabelText(btn) ?? PreviewText.T(opt.Label));
+                btn.SetMeta("tooltip_title", title);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("GUIXU_CLEAR_CHOICES_MAINLINE_ERR: " + ex.Message);
+        }
+    }
+
+    private static void AfterInteractionShowDoor(InteractionPanel __instance)
+    {
+        if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowRoadAndEncounters)
+        {
+            return;
+        }
+        if (DoorContextRef == null || DoorChoiceRef == null || DoorChoosingRef == null || DoorButtonsRef == null)
+        {
+            return;
+        }
+        try
+        {
+            if (!DoorChoosingRef(__instance)) return;
+            PendingChoiceEvent? door = DoorChoiceRef(__instance);
+            ScreenContext context = DoorContextRef(__instance);
+            List<Button> buttons = DoorButtonsRef(__instance);
+            if (door == null || buttons.Count == 0) return;
+
+            WorldSnapshot? world = context.GetActiveWorld();
+            var previews = RoadEventPreviewer.BuildPreviews(context.Content, world, door);
+            if (previews.Count == 0) return;
+
+            for (int i = 0; i < Math.Min(buttons.Count, door.Options.Count); i++)
+            {
+                Button btn = buttons[i];
+                if (!GodotObject.IsInstanceValid(btn)) continue;
+                var opt = door.Options[i];
+                if (!previews.TryGetValue(opt.Id, out string? preview) || string.IsNullOrEmpty(preview)) continue;
+
+                if (btn.HasMeta("clear_choices_applied")) continue;
+                btn.TooltipText = MergeTooltip(btn.TooltipText, preview);
+                btn.SetMeta("clear_choices_applied", true);
+                string title = !string.IsNullOrEmpty(btn.Text)
+                    ? btn.Text
+                    : (FindChildLabelText(btn) ?? PreviewText.T(opt.Label));
+                btn.SetMeta("tooltip_title", title);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("GUIXU_CLEAR_CHOICES_DOOR_ERR: " + ex.Message);
+        }
+    }
+
+    private static string? FindChildLabelText(Node root)
+    {
+        foreach (Node child in root.GetChildren())
+        {
+            if (child is Label lbl && !string.IsNullOrWhiteSpace(lbl.Text))
+            {
+                return lbl.Text;
+            }
+            string? nested = FindChildLabelText(child);
+            if (nested != null)
+            {
+                return nested;
+            }
+        }
+        return null;
+    }
+
+    private static EventOption? MatchEventOption(
+        string buttonName,
+        int index,
+        IReadOnlyList<EventOption> options,
+        Dictionary<string, EventOption> byId)
+    {
+        if (buttonName.StartsWith("RoadChoice_", StringComparison.Ordinal))
+        {
+            string id = buttonName.Substring("RoadChoice_".Length);
+            if (byId.TryGetValue(id, out var opt)) return opt;
+        }
+        if (buttonName.StartsWith("EncounterAction_", StringComparison.Ordinal))
+        {
+            string id = buttonName.Substring("EncounterAction_".Length);
+            if (byId.TryGetValue(id, out var opt)) return opt;
+        }
+        return index >= 0 && index < options.Count ? options[index] : null;
+    }
+
+    private static string MergeTooltip(string? existing, string preview)
+    {
+        string lead = (existing ?? string.Empty).Trim();
+        if (lead.Length == 0)
+        {
+            return preview;
+        }
+        return lead + "\n" + preview;
+    }
+}

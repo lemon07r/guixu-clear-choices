@@ -1,0 +1,11 @@
+{
+  "id": "clear.choices",
+  "name": "明示抉择 — 选项后果预览",
+  "nameEn": "Clear Choices — Event & Dialogue Outcome Preview",
+  "author": "lemon07r",
+  "version": "0.1.0",
+  "description": "悬停事件与剧情选项时，在原生提示卡中动态显示实际数值与隐藏后果（灵石、物品、气血、心境、天数、好感/结仇波及圈、成功率与分支概率、隐藏标记与后续事件等）。不修改游戏状态与随机数，支持中英文，按 Ctrl+F9 打开设置。\n\nDynamically previews actual mechanical consequences in native choice hover tooltips across road events, mainline/side-story dialogues, opening recollection, beast encounters, and visitor/door choices—including exact rewards, costs, relationship ripples, success/branch probabilities, hidden flags, and follow-up events. Zero game-state or RNG mutation. Bilingual EN/ZH. Press Ctrl+F9 to configure.\n\nGitHub: https://github.com/lemon07r/guixu-clear-choices",
+  "gameVersion": "0.15.5",
+  "dependencies": [],
+  "workshopId": "3852208722"
+}
