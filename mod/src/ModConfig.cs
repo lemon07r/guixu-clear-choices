@@ -32,6 +32,9 @@ public sealed class ModConfig
     [JsonPropertyName("revealHiddenSituations")]
     public bool RevealHiddenSituations { get; set; } = false;
 
+    [JsonPropertyName("hotkey")]
+    public string Hotkey { get; set; } = "F7";
+
     public static void Load(string modRoot)
     {
         ConfigPath = Path.Combine(modRoot, "config.json");
@@ -43,6 +46,10 @@ public sealed class ModConfig
                 var parsed = JsonSerializer.Deserialize<ModConfig>(json, JsonOptions);
                 if (parsed != null)
                 {
+                    if (string.IsNullOrWhiteSpace(parsed.Hotkey))
+                    {
+                        parsed.Hotkey = "F7";
+                    }
                     Current = parsed;
                     return;
                 }

@@ -15,7 +15,7 @@ A lightweight, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Re
   - **Door & Visitor Choices (`InteractionPanel`)**: Previews visitor, debt, loan, vendetta, and seclusion choice consequences.
 - **Zero State or RNG Mutation**: Never mutates `WorldSnapshot`, never advances RNG state, and suppresses `CashLedger.Sink` and diagnostic hooks during dry-runs.
 - **Bilingual (EN / ZH)**: Automatically follows the game's active locale.
-- **Runtime Config (`Ctrl+F9`)**: Toggle `Enabled`, `ShowRoadAndEncounters`, `ShowMainlineDialogues`, `ShowHiddenDetails`, and `RevealHiddenSituations` in-game; persisted to `mod/config.json`.
+- **Runtime Config (`F7`)**: Toggle `Enabled`, `ShowRoadAndEncounters`, `ShowMainlineDialogues`, `ShowHiddenDetails`, and `RevealHiddenSituations` in-game; persisted to `mod/config.json` (customize `hotkey` there if desired, e.g. `"F7"`, `"Shift+F9"`, `"Ctrl+Shift+C"`).
 
 ---
 

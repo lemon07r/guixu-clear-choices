@@ -7,9 +7,9 @@ Concise guide for coding agents working in this repository.
 - `mod/mod.json` — Mod manifest (`id: "clear.choices"`).
 - `mod/src/clear.choices.csproj` — Targets `net8.0`, outputs `mod/code/clear.choices.dll`, references game DLLs with `<Private>false</Private>`.
 - `mod/src/`:
-  - `ClearChoicesMod.cs` — `[ModInitializer]` entry point, Harmony setup, `Ctrl+F9` hotkey.
+  - `ClearChoicesMod.cs` — `[ModInitializer]` entry point, Harmony setup, `F7` hotkey (configurable via `config.json`).
   - `ModConfig.cs` — Persists `mod/config.json`.
-  - `ClearChoicesPanel.cs` — `Ctrl+F9` InkSkin settings modal (`CanvasLayer` 142).
+  - `ClearChoicesPanel.cs` — `F7` InkSkin settings modal (`CanvasLayer` 142).
   - `PreviewText.cs` — Safe bilingual ZH/EN helpers (`DisableGodotIcalls` for headless bench) and `LedgerBuilder` (`TooltipLedger` wrapper).
   - `EffectDescriber.cs` — Pure read-only interpreter for all 29 `EffectType` values, `LootContainerDefinition`, and `SettlementOwner`.
   - `RoadEventPreviewer.cs` — Pure previewer for `PendingChoiceEvent` (`road.*`, `travel_encounter`, `realm_form`, door/visitor choices).

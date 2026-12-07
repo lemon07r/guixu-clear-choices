@@ -62,6 +62,7 @@ internal static class Program
         VerifyMainlineDryRun(catalog, world, rootlessWorld);
         VerifyTravelEncounters(catalog, world);
         VerifyBilingualAndLedgerParsing(catalog, world);
+        VerifyHotkeyParsing();
 
         if (_failures > 0)
         {
@@ -352,6 +353,32 @@ internal static class Program
         }
         PreviewText.ForceEnglish = false;
         Console.WriteLine("  PASS: Bilingual ZH/EN TooltipLedger structure verified.");
+    }
+
+    private static void VerifyHotkeyParsing()
+    {
+        Console.WriteLine("\n=== [6] Hotkey Parsing Verification ===");
+        var f7 = ClearChoicesMod.ParseHotkey("F7");
+        Assert(f7 == new ClearChoicesMod.HotkeyBinding(Godot.Key.F7, false, false, false, "F7"),
+            $"Expected F7, got {f7}");
+
+        var shiftF9 = ClearChoicesMod.ParseHotkey("Shift+F9");
+        Assert(shiftF9 == new ClearChoicesMod.HotkeyBinding(Godot.Key.F9, false, true, false, "Shift+F9"),
+            $"Expected Shift+F9, got {shiftF9}");
+
+        var ctrlShiftC = ClearChoicesMod.ParseHotkey("ctrl+shift+c");
+        Assert(ctrlShiftC == new ClearChoicesMod.HotkeyBinding(Godot.Key.C, true, true, false, "Ctrl+Shift+C"),
+            $"Expected Ctrl+Shift+C, got {ctrlShiftC}");
+
+        var fallbackEmpty = ClearChoicesMod.ParseHotkey("");
+        Assert(fallbackEmpty == new ClearChoicesMod.HotkeyBinding(Godot.Key.F7, false, false, false, "F7"),
+            $"Expected fallback F7 for empty, got {fallbackEmpty}");
+
+        var fallbackBad = ClearChoicesMod.ParseHotkey("NotAKey");
+        Assert(fallbackBad == new ClearChoicesMod.HotkeyBinding(Godot.Key.F7, false, false, false, "F7"),
+            $"Expected fallback F7 for invalid key, got {fallbackBad}");
+
+        Console.WriteLine("  PASS: Hotkey parsing and fallback verified.");
     }
 
     private static WorldSnapshot WithPlayer(WorldSnapshot world, WorldCharacter player)

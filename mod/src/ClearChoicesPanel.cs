@@ -124,7 +124,8 @@ internal static class ClearChoicesPanel
         AddToggle("Reveal Hidden Situations / 透视未识破局势", cfg.RevealHiddenSituations, v => cfg.RevealHiddenSituations = v);
 
         _body.AddChild(new HSeparator());
-        _body.AddChild(MakeLabel("Ctrl+F9: Toggle panel. Hover any choice for live preview (zero state/RNG mutation).",
+        _body.AddChild(MakeLabel(
+            $"{ClearChoicesMod.HotkeyDisplay}: Toggle panel (configurable via mod/config.json). Hover any choice for live preview.",
             UiType.Tier.Caption, InkSkin.Rooms.Muted));
     }
 
