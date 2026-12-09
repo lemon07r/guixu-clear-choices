@@ -173,6 +173,10 @@ public static class ItemPreviewBuilder
         ItemSourceKind.Ruins => PreviewText.L("秘境", "Ruins"),
         ItemSourceKind.SectExchange => PreviewText.L("宗门兑换", "Sect"),
         ItemSourceKind.Holders => PreviewText.L("修士持有", "Holders"),
-        _ => kind.ToString()
+        ItemSourceKind.RelicPouch => PreviewText.L("遗物袋", "Relic Pouch"),
+        ItemSourceKind.Commission => PreviewText.L("委托赏物", "Commission Reward"),
+        ItemSourceKind.Auction => PreviewText.L("拍卖会", "Auction"),
+        ItemSourceKind.Jinyuan => PreviewText.L("烬原兑换", "Jinyuan Exchange"),
+        _ => PreviewText.L("来源不明", "Unknown Source")
     };
 }

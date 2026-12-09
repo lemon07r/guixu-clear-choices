@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Godot;
 using HarmonyLib;
 using Xgame.Application.Beasts;
@@ -20,8 +21,8 @@ internal static class WorldSystemPatches
 {
     private static readonly AccessTools.FieldRef<BuildingRoomScene, ScreenContext>? RoomContextRef =
         PatchUtil.SafeFieldRef<BuildingRoomScene, ScreenContext>("_context");
-    private static readonly AccessTools.FieldRef<BuildingRoomScene, string>? RoomRefineEquipRef =
-        PatchUtil.SafeFieldRef<BuildingRoomScene, string>("_refineEquipment");
+    private static readonly MethodInfo? RoomForgeRequest = AccessTools.Method(typeof(BuildingRoomScene), "ForgeRequest");
+    private static readonly MethodInfo? RoomRefineRequest = AccessTools.Method(typeof(BuildingRoomScene), "RefineRequest");
 
     private static readonly AccessTools.FieldRef<AuctionHall, ScreenContext>? AuctionContextRef =
         PatchUtil.SafeFieldRef<AuctionHall, ScreenContext>("_context");
@@ -34,6 +35,10 @@ internal static class WorldSystemPatches
 
     private static readonly AccessTools.FieldRef<StoneWorkshopPanel, ScreenContext>? StoneContextRef =
         PatchUtil.SafeFieldRef<StoneWorkshopPanel, ScreenContext>("_context");
+    private static readonly AccessTools.FieldRef<StoneWorkshopPanel, string>? StoneSiteRef =
+        PatchUtil.SafeFieldRef<StoneWorkshopPanel, string>("_site");
+    private static readonly AccessTools.FieldRef<VenuePost, VenueTradePanel>? StonePostPanelRef =
+        PatchUtil.SafeFieldRef<VenuePost, VenueTradePanel>("_panel");
 
     private static readonly AccessTools.FieldRef<MedicineTrialPanel, ScreenContext>? MedContextRef =
         PatchUtil.SafeFieldRef<MedicineTrialPanel, ScreenContext>("_context");
@@ -42,6 +47,8 @@ internal static class WorldSystemPatches
 
     private static readonly AccessTools.FieldRef<BeastAwakeningPanel, Label>? BeastChanceRef =
         PatchUtil.SafeFieldRef<BeastAwakeningPanel, Label>("_trialChance");
+    private static readonly AccessTools.FieldRef<BeastAwakeningPanel, ScreenContext>? BeastContextRef =
+        PatchUtil.SafeFieldRef<BeastAwakeningPanel, ScreenContext>("_context");
 
     private static readonly AccessTools.FieldRef<FactionPanel, VBoxContainer>? FactionOverviewRef =
         PatchUtil.SafeFieldRef<FactionPanel, VBoxContainer>("_overview");
@@ -85,15 +92,25 @@ internal static class WorldSystemPatches
     private static void AfterBuildForge(BuildingRoomScene __instance, WorldSnapshot world)
     {
         if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowCraftAndTradeDetails) return;
-        if (RoomContextRef == null) return;
+        if (PreviewText.DisableGodotIcalls || RoomContextRef == null || RoomForgeRequest == null) return;
         try
         {
-            Control? ws = FindByName(__instance, "RoomForgeWorkspace");
-            if (ws == null) return;
+            Control? ws = FindByName(__instance, "RoomCraftWorkspace");
+            Control? note = ws != null ? FindByName(ws, "RoomWorkNote") : null;
+            if (note == null || RoomForgeRequest.Invoke(__instance, null) is not WorkshopCraftRequest req) return;
             ScreenContext ctx = RoomContextRef(__instance);
-            string tip = WorldSystemPreviewer.BuildForgeTooltip(ctx.Content, world.PlayerCharacter,
-                Array.Empty<(string, int)>(), null, 1);
-            PatchUtil.SetTooltip(ws, PreviewText.L("炼器成色概率", "Forge Odds"), tip, append: false);
+            CraftingRecipeDefinition? recipe = ctx.Content.CraftingRecipes.Find(req.RecipeId);
+            if (recipe == null) return;
+            var placed = req.Inputs.Select(i => (i.ItemId, i.Quantity)).ToArray();
+            var preview = new CraftingService(ctx.Content).PreviewForge(world, world.PlayerPersonId,
+                req.SlotId, recipe.ForgeClass, placed, req.Commissioned, req.Pick, req.Tool);
+            var forge = ctx.Content.CraftModel.ForgeOf(recipe.CraftDiscipline) ?? ctx.Content.CraftModel.ForgeRules;
+            string tip = WorldSystemPreviewer.BuildForgeTooltip(ctx.Content, preview, placed, forge);
+            if (tip.Length > 0)
+            {
+                note.MouseFilter = Control.MouseFilterEnum.Stop;
+                PatchUtil.SetTooltip(note, PreviewText.L("炼器成色概率", "Forge Odds"), tip, append: true);
+            }
         }
         catch { }
     }
@@ -101,20 +118,20 @@ internal static class WorldSystemPatches
     private static void AfterBuildRefine(BuildingRoomScene __instance, WorldSnapshot world)
     {
         if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowCraftAndTradeDetails) return;
-        if (RoomContextRef == null || RoomRefineEquipRef == null) return;
+        if (PreviewText.DisableGodotIcalls || RoomContextRef == null || RoomRefineRequest == null) return;
         try
         {
             Control? slotBtn = FindByName(__instance, "RoomRefineEquipment");
-            if (slotBtn == null) return;
+            if (slotBtn == null || RoomRefineRequest.Invoke(__instance, null) is not GearRefineRequest req) return;
             ScreenContext ctx = RoomContextRef(__instance);
-            string entryId = RoomRefineEquipRef(__instance);
-            ItemStack? stack = world.PlayerCharacter?.Items.FirstOrDefault(i => i.EntryId == entryId);
-            if (stack == null) return;
+            if (ctx.Content.CraftModel.Refine is not GearRefineDefinition rules) return;
 
-            var req = new GearRefineRequest(GearRefineKind.QualityUp, "", entryId, Array.Empty<(string, int)>());
             var preview = GearRefineService.Preview(world, ctx.Content, world.PlayerPersonId, req);
-            string tip = WorldSystemPreviewer.BuildRefineTooltip(preview, stack);
-            PatchUtil.SetTooltip(slotBtn, PreviewText.L("重炼机制", "Refine Mechanics"), tip, append: true);
+            string tip = WorldSystemPreviewer.BuildRefineTooltip(preview, req, rules);
+            if (tip.Length > 0)
+            {
+                PatchUtil.SetTooltip(slotBtn, PreviewText.L("重炼机制", "Refine Mechanics"), tip, append: true);
+            }
         }
         catch { }
     }
@@ -169,10 +186,10 @@ internal static class WorldSystemPatches
     private static void AfterStoneRefresh(StoneWorkshopPanel __instance)
     {
         if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowSocialAndWorldDetails) return;
-        if (StoneContextRef == null) return;
+        if (PreviewText.DisableGodotIcalls || StoneContextRef == null) return;
         try
         {
-            string tip = WorldSystemPreviewer.BuildStoneWorkshopTooltip(null);
+            string tip = WorldSystemPreviewer.BuildStoneWorkshopTooltip(StoneRules(__instance));
             Control? openBtn = FindByName(__instance, "OpenStonePost");
             if (openBtn != null)
             {
@@ -187,13 +204,15 @@ internal static class WorldSystemPatches
         catch { }
     }
 
-    private static void AfterStoneFillPost(object sheet)
+    private static void AfterStoneFillPost(StoneWorkshopPanel __instance, VenuePost sheet)
     {
         if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowSocialAndWorldDetails) return;
-        if (sheet is not Node sheetNode || !GodotObject.IsInstanceValid(sheetNode)) return;
+        if (PreviewText.DisableGodotIcalls || StonePostPanelRef == null) return;
         try
         {
-            string tip = WorldSystemPreviewer.BuildStoneWorkshopTooltip(null);
+            VenueTradePanel sheetNode = StonePostPanelRef(sheet);
+            if (!GodotObject.IsInstanceValid(sheetNode)) return;
+            string tip = WorldSystemPreviewer.BuildStoneWorkshopTooltip(StoneRules(__instance));
             foreach (string name in new[] { "StoneAction_Probe", "StoneAction_RoughCut", "StoneAction_CarefulCut" })
             {
                 Control? btn = FindByName(sheetNode, name);
@@ -204,6 +223,13 @@ internal static class WorldSystemPatches
             }
         }
         catch { }
+    }
+
+    private static StoneWorkshopDefinition? StoneRules(StoneWorkshopPanel panel)
+    {
+        if (StoneContextRef == null || StoneSiteRef == null) return null;
+        string site = StoneSiteRef(panel);
+        return StoneContextRef(panel).Content.LocationInteriors.FirstOrDefault(i => i.LocationId == site)?.IndustryVenue?.StoneWorkshop;
     }
 
     private static void AfterMedBuildPills(MedicineTrialPanel __instance, MedicineTrialView view)
@@ -230,14 +256,14 @@ internal static class WorldSystemPatches
     private static void AfterBeastShowTribulation(BeastAwakeningPanel __instance, BeastTribulationView trial)
     {
         if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowSocialAndWorldDetails) return;
-        if (BeastChanceRef == null) return;
+        if (PreviewText.DisableGodotIcalls || BeastChanceRef == null || BeastContextRef == null) return;
         try
         {
             Label lbl = BeastChanceRef(__instance);
             if (GodotObject.IsInstanceValid(lbl))
             {
                 PatchUtil.SetTooltip(lbl, PreviewText.L("灵兽渡劫", "Beast Tribulation"),
-                    WorldSystemPreviewer.BuildBeastTribulationTooltip(trial), append: false);
+                    WorldSystemPreviewer.BuildBeastTribulationTooltip(trial, BeastContextRef(__instance).Content.CultivationModel), append: false);
             }
         }
         catch { }

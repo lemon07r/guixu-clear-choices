@@ -39,7 +39,7 @@ internal static class LoreCorrectionPatches
         try
         {
             ScreenContext ctx = CommsContextRef(__instance);
-            string note = LoreCorrectionPreviewer.GetPuppetCorrection(topicId, ctx.Content.CultivationModel);
+            string note = LoreCorrectionPreviewer.GetPuppetCorrection(topicId, ctx.Content);
             if (string.IsNullOrEmpty(note)) return;
 
             if (__result is VBoxContainer box)

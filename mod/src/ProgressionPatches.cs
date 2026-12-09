@@ -26,6 +26,12 @@ internal static class ProgressionPatches
         PatchUtil.SafeFieldRef<RealmPanel, ScreenContext>("_context");
     private static readonly AccessTools.FieldRef<RealmPanel, VBoxContainer>? RealmCoreRef =
         PatchUtil.SafeFieldRef<RealmPanel, VBoxContainer>("_core");
+    private static readonly AccessTools.FieldRef<RealmPanel, bool>? RealmOpaqueRef =
+        PatchUtil.SafeFieldRef<RealmPanel, bool>("_opaque");
+    private static readonly AccessTools.FieldRef<RealmPanel, bool>? RealmReadOnlyRef =
+        PatchUtil.SafeFieldRef<RealmPanel, bool>("_readOnly");
+    private static readonly AccessTools.FieldRef<RealmPanel, bool>? RealmDetailRef =
+        PatchUtil.SafeFieldRef<RealmPanel, bool>("_detail");
 
     public static void Apply(Harmony harmony)
     {
@@ -68,9 +74,10 @@ internal static class ProgressionPatches
             MethodBookCatalogDefinition? books = PickerBooksRef(__instance);
             if (view == null || model == null || books == null) return;
 
-            LiveContext.TryGet(out _, out _, out WorldCharacter? player);
+            LiveContext.TryGet(out ScreenContext? ctx, out _, out WorldCharacter? player);
+            if (qi && ctx == null) return;
             string extra = qi
-                ? ProgressionPreviewer.BuildQiStrokeTooltip(view, __instance.Slot, card, model, player)
+                ? ProgressionPreviewer.BuildQiStrokeTooltip(view, __instance.Slot, card, ctx!.Content, player)
                 : ProgressionPreviewer.BuildFoundationStrokeTooltip(view, card, books, model);
 
             if (!string.IsNullOrEmpty(extra))
@@ -195,9 +202,10 @@ internal static class ProgressionPatches
     private static void AfterRealmBuildCore(RealmPanel __instance, WorldCharacter player, CultivationModelDefinition model, RealmDefinition selected, bool viewingCurrent, bool passed)
     {
         if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowProgressionPreviews) return;
-        if (RealmCoreRef == null) return;
+        if (PreviewText.DisableGodotIcalls || !passed || RealmCoreRef == null || RealmOpaqueRef == null || RealmReadOnlyRef == null || RealmDetailRef == null) return;
         try
         {
+            if (RealmOpaqueRef(__instance) || (RealmReadOnlyRef(__instance) && !RealmDetailRef(__instance))) return;
             if (selected.Id != "炼气" && selected.Id != "筑基") return;
             VBoxContainer core = RealmCoreRef(__instance);
             if (!GodotObject.IsInstanceValid(core) || core.GetNodeOrNull("ClearChoicesCoreGuideLink") != null) return;

@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using Xgame.Domain.Content;
 using Xgame.Domain.Cultivation;
+using Xgame.Domain.World;
 using Xgame.GodotPresentation.Ui;
 
 namespace ClearChoices;
@@ -14,6 +15,7 @@ internal static class FoundationComparePanel
     private static PanelContainer? _panel;
     private static HBoxContainer? _tierBar;
     private static VBoxContainer? _rowsBox;
+    private static Label? _foot;
     private static CultivationModelDefinition? _model;
     private static IReadOnlyList<string>? _strokes;
     private static bool _isRootless;
@@ -137,11 +139,7 @@ internal static class FoundationComparePanel
         scroll.AddChild(rowsBox);
 
         vbox.AddChild(new HSeparator());
-        var foot = MakeLabel(
-            PreviewText.L(
-                "属性说明：气血×1.3算实际HP｜杀伐/道法分别加成对应招式｜念力>42解锁第2法宝格、>176解锁第3格并驱动符箓重铸｜遁速提升移速、闪避(封顶60%)与逃跑｜非复合平票取最后所选。",
-                "Stats: Vitality×1.3=HP | Might/Dao=Body/Spell dmg | Mind>42 Slot2, >176 Slot3 & Talisman recasts | Swiftness=Speed+Evasion(60% cap)+Flee | Non-hybrid ties break by most recent mark."),
-            UiType.Tier.Caption, InkSkin.Rooms.Muted);
+        var foot = MakeLabel("", UiType.Tier.Caption, InkSkin.Rooms.Muted);
         foot.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         vbox.AddChild(foot);
 
@@ -149,6 +147,7 @@ internal static class FoundationComparePanel
         _panel = panel;
         _tierBar = tierBar;
         _rowsBox = rowsBox;
+        _foot = foot;
     }
 
     private static void Rebuild()
@@ -172,6 +171,14 @@ internal static class FoundationComparePanel
 
         var tiers = _model.BreakthroughForm.Tiers.OrderBy(t => t.MinScore).ToList();
         BreakthroughFormTier activeTier = tiers.FirstOrDefault(t => t.Name == _selectedTier) ?? tiers.First();
+        int gate2 = CombatLoadoutRules.SpiritGateOf(_model, "筑基");
+        int gate3 = CombatLoadoutRules.SpiritGateOf(_model, "金丹");
+        if (_foot != null)
+        {
+            _foot.Text = PreviewText.L(
+                $"属性说明：杀伐/道法分别加成对应招式｜可控念力 >{gate2} 解锁第2法宝格，>{gate3} 解锁第3格｜遁速影响移速、闪避与撤离｜非复合平票取最后所选。",
+                $"Stats: Might/Dao scale Body/Spell moves | Control Capacity >{gate2} unlocks Slot 2, >{gate3} unlocks Slot 3 | Swiftness affects speed, evasion and fleeing | Non-hybrid ties break by most recent mark.");
+        }
 
         var tierHint = MakeLabel(PreviewText.L("筑基成色：", "Form Tier:"), UiType.Tier.Body, InkSkin.Rooms.Gold);
         tierHint.VerticalAlignment = VerticalAlignment.Center;
@@ -197,6 +204,7 @@ internal static class FoundationComparePanel
             _tierBar.AddChild(btn);
         }
 
+        _rowsBox.AddChild(MakeLabel(ProgressionPreviewer.FoundationDeltaLabel(_model), UiType.Tier.Caption, InkSkin.Rooms.Muted));
         var rows = ProgressionPreviewer.BuildPlatformComparisonRows(_model, activeTier, _strokes, _isRootless);
         foreach (var row in rows)
         {

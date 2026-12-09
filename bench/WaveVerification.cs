@@ -6,6 +6,8 @@ using ClearChoices;
 using Xgame.Application.Combat;
 using Xgame.Application.Contracts;
 using Xgame.Application.Cultivation;
+using Xgame.Application.Crafting;
+using Xgame.Application.Items;
 using Xgame.Application.World;
 using Xgame.Domain.Content;
 using Xgame.Domain.Cultivation;
@@ -51,13 +53,36 @@ internal static class WaveVerification
                 $"Empty stats/trait summary for tier {tier.Name}");
         }
 
+        // Compare the split-platform preview against a complete Qi → Foundation projection.
+        var platform = RealmCoreRules.Platform("jingang")!;
+        var form = model.BreakthroughForm.Tiers.MaxBy(t => t.MinScore)!;
+        var qiPeak = player with
+        {
+            Realm = "炼气", RealmStage = model.Realm("炼气")!.EffectiveThreshold,
+            CultivationPoints = int.MaxValue, RealmCore = null, OverStageShares = null,
+            BodyTrack = null, SpiritTrack = null
+        };
+        var foundationPeak = qiPeak with
+        {
+            Realm = "筑基", RealmStage = model.Realm("筑基")!.EffectiveThreshold,
+            RealmCore = new RealmCoreRecord { Platform = platform.Id, Forms = new Dictionary<string, string> { ["筑基"] = form.Name } }
+        };
+        var before = RealmShareRules.Of(qiPeak, model);
+        var after = RealmShareRules.Of(foundationPeak, model);
+        var delta = ProgressionPreviewer.ComputeFoundationPeak10Stats(platform, form, model);
+        assert(delta.VitalityHp == after.Vitality - before.Vitality && delta.Might == after.Attack - before.Attack &&
+            delta.Dao == after.Spell - before.Spell && delta.MindPower == after.Spirit - before.Spirit &&
+            Math.Abs(delta.Mana - (after.Focus - before.Focus)) < 1e-9 &&
+            Math.Abs(delta.SwiftnessPct - (after.Swiftness - before.Swiftness)) < 1e-9,
+            $"Foundation split/entry gains differ from the live Qi-to-Foundation projection: {delta}");
+
         // Qi stroke tooltip in ZH & EN
         var view = RealmCoreService.View(world, player, catalog);
         var card = new RealmStrokeCard("body", "体", "重气血、杀伐、遁速", true, 0, 0, "", 0, null, "灵海道台");
         foreach (bool en in new[] { false, true })
         {
             PreviewText.ForceEnglish = en;
-            string tip = ProgressionPreviewer.BuildQiStrokeTooltip(view, 0, card, model, player);
+            string tip = ProgressionPreviewer.BuildQiStrokeTooltip(view, 0, card, catalog, player);
             var parsed = TooltipLedger.Parse(tip);
             assert(parsed != null && parsed.Lines.Count >= 5, $"QiStrokeTooltip parse failed (en={en}):\n{tip}");
         }
@@ -108,15 +133,15 @@ internal static class WaveVerification
             foreach (bool en in new[] { false, true })
             {
                 PreviewText.ForceEnglish = en;
-                string corr = LoreCorrectionPreviewer.GetPuppetCorrection(topicId, model);
+                string corr = LoreCorrectionPreviewer.GetPuppetCorrection(topicId, catalog);
                 assert(!string.IsNullOrEmpty(corr), $"Missing Puppet correction for {topicId} (en={en})");
             }
         }
         PreviewText.ForceEnglish = false;
         assert(LoreCorrectionPreviewer.CorrectTermGloss("突破成色", "old", model).Contains("根基分"),
             "TermOf(突破成色) should mention 根基分");
-        assert(LoreCorrectionPreviewer.CorrectTermGloss("丹毒", "base", model).Contains("200"),
-            "TermOf(丹毒) should mention 200 cap");
+        assert(LoreCorrectionPreviewer.CorrectTermGloss("丹毒", "base", model).Contains(model.InjuryModel.ToxinThresholdBase.ToString()),
+            "TermOf(丹毒) should mention the live base cap");
 
         Console.WriteLine("  PASS: Hunyuan halving, Spirit 55% clan formula, AppendMissingChanceLines, Puppet/Term corrections.");
     }
@@ -142,15 +167,24 @@ internal static class WaveVerification
 
         // Mind Power, StatusResist, Swiftness
         string mindTip = BuildAndGearPreviewer.BuildMindPowerExtra(player, catalog);
-        assert(mindTip.Contains("42") && mindTip.Contains("176"), $"MindPowerExtra missing gates:\n{mindTip}");
+        int slot2 = CombatLoadoutRules.SpiritGateOf(model, "筑基");
+        int slot3 = CombatLoadoutRules.SpiritGateOf(model, "金丹");
+        assert(mindTip.Contains($">{slot2}") && mindTip.Contains($">{slot3}"), $"MindPowerExtra missing gates:\n{mindTip}");
+        var recast = catalog.CombatModel.TalismanRecast!;
+        assert(mindTip.Contains(string.Join(" / ", recast.MindByTier!)) && mindTip.Contains($"{recast.GapSeconds:0.##}"),
+            $"MindPowerExtra missing live talisman costs/gap:\n{mindTip}");
         assert(BuildAndGearPreviewer.BuildStatusResistExtra(100).Contains("50%"), "100 resist should show 50% duration");
-        assert(BuildAndGearPreviewer.BuildSwiftnessExtra().Contains("25%"), "SwiftnessExtra should note beast +25%/realm");
+        assert(BuildAndGearPreviewer.BuildSwiftnessExtra(catalog.CombatModel).Contains($"{catalog.CombatModel.BeastEvasionPerRealmPct:0.##}"),
+            "SwiftnessExtra should show live per-realm beast evasion");
 
         // Pill pool & toxin
         var (toxinTip, pendingTip, roomTip) = BuildAndGearPreviewer.BuildPillPoolTooltips(player, model);
-        assert(toxinTip.Contains("200") && pendingTip.Contains("8") && roomTip.Contains("200"),
+        assert(toxinTip.Contains(model.InjuryModel.ToxinThresholdBase.ToString()) && pendingTip.Contains(model.InjuryModel.ToxinDissolvePerDay.ToString()) && roomTip.Contains(PillToxinRules.ThresholdOf(player, model).ToString()),
             $"PillPool tooltips missing live formulas:\n{toxinTip}\n{pendingTip}\n{roomTip}");
 
+        Console.WriteLine($"  Live: artifact gates >{slot2}, >{slot3}; entry shares {model.StatShares.EntryShares}; talisman {string.Join("/", recast.MindByTier!)} at {recast.GapSeconds}s; " +
+            $"solo Qi 1–{catalog.CombatModel.LowQiSoloMaxStage}: {catalog.CombatModel.LowQiSoloBeastVitalityScale}× HP / {catalog.CombatModel.LowQiSoloBeastDamageScale}× damage; " +
+            $"untiered {string.Join("/", catalog.CombatModel.Gear!.UntieredStats!)} at {catalog.CombatModel.Gear.UntieredScale}×.");
         Console.WriteLine("  PASS: Affix stacking, Root demand, Mind/Resist/Swiftness, PillPool/Toxin.");
     }
 
@@ -179,6 +213,10 @@ internal static class WaveVerification
             assert(parsed != null && parsed.Lines.Count >= 3, $"FaceoffBreakdown parse failed (en={en}):\n{faceoffTip}");
         }
         PreviewText.ForceEnglish = false;
+        var decisive = catalog.CombatModel.AllStances["decisive"];
+        string stanceTip = CombatPreviewer.BuildFaceoffBreakdown(catalog, world, battleView, 0);
+        assert(stanceTip.Contains($"造成伤害 {PreviewText.Signed(decisive.DamageBonusPct)}%，受到伤害 {PreviewText.Signed(decisive.IncomingDamageBonusPct)}%"),
+            $"FaceoffBreakdown does not use the decisive stance bonuses:\n{stanceTip}");
 
         var sampleMethod = catalog.CombatMethods.First(m => m.Damage > 0 && m.FocusCost > 0);
         string methodExtra = CombatPreviewer.BuildMethodExtraTooltip(catalog, player, sampleMethod);
@@ -219,16 +257,51 @@ internal static class WaveVerification
     {
         Console.WriteLine("\n=== [12] Wave 5: Forge, Refine, Shop, Auction, Stone, Trial, Arrays, Beast, Social ===");
         var player = world.PlayerCharacter;
+        PreviewText.ForceEnglish = false;
 
-        // Forge
-        string forgeTip = WorldSystemPreviewer.BuildForgeTooltip(catalog, player, Array.Empty<(string, int)>(), null, 1);
-        assert(TooltipLedger.Parse(forgeTip)?.Lines.Count >= 2, $"ForgeTooltip parse failed:\n{forgeTip}");
+        // Center the forge roll on a live quality threshold so it must produce more than one outcome.
+        var forge = catalog.CraftModel.ForgeRules;
+        var forgeScore = new ForgeScore(forge.QualityBands[2], 0, 0, 0, 0);
+        var forgePreview = new ForgePreview(true, "", "", 6, 2, 2, Array.Empty<ItemDefinition>(), "item", true,
+            forgeScore, null, new Dictionary<string, int>(), 1);
+        string forgeTip = WorldSystemPreviewer.BuildForgeTooltip(catalog, forgePreview, Array.Empty<(string, int)>(), forge);
+        int rolls = 2 * forge.RandomSpan + 1;
+        var expectedOdds = Enumerable.Range(forgeScore.Total - forge.RandomSpan, rolls)
+            .GroupBy(score => ForgeRules.QualityOf(score, forge)).OrderBy(g => g.Key)
+            .Select(g => (g.Key == ForgeRules.Waste ? "废料" : catalog.ItemQuality.NameOf(g.Key), $"{g.Count() * 100.0 / rolls:0.#}%"))
+            .ToArray();
+        var actualOdds = TooltipLedger.Parse(forgeTip)?.Lines
+            .Where(line => !line.IsGroup && line.Cells.Count == 2 && line.Cells[0] != "当前总分")
+            .Select(line => (line.Cells[0], line.Cells[1]));
+        assert(expectedOdds.Length > 1 && actualOdds?.SequenceEqual(expectedOdds) == true,
+            $"ForgeTooltip does not show the live quality split:\n{forgeTip}");
 
-        // Refine
-        var refinePreview = new Xgame.Application.Crafting.GearRefinePreview(
-            true, "", 2, 2, 3, false, true, 100, 3, 2, 3, 60, 2, 80);
-        string refineTip = WorldSystemPreviewer.BuildRefineTooltip(refinePreview, null);
-        assert(refineTip.Contains("80%") && refineTip.Contains("+20%"), $"RefineTooltip missing pity/chance:\n{refineTip}");
+        // Refine: one uncapped and one capped pity case, plus an impossible upgrade with a nonzero computed chance.
+        var rules = catalog.CraftModel.Refine!;
+        int basePct = rules.BasePct(3);
+        var refineRequest = new GearRefineRequest(GearRefineKind.QualityUp, "", "", Array.Empty<(string, int)>());
+        foreach (int failures in new[] { 1, 100 })
+        {
+            int chance = rules.ChancePct(3, failures);
+            var preview = new GearRefinePreview(true, "", 2, 2, 3, true, false, 100, 3, 2, 3, basePct, failures, chance);
+            string tip = WorldSystemPreviewer.BuildRefineTooltip(preview, refineRequest, rules);
+            string[] expected = { "总成功率", $"{chance}%（基础 {basePct}% + 失败保底 {chance - basePct}%，封顶 100%）" };
+            assert((failures == 1 ? chance > basePct && chance < 100 : chance == 100) &&
+                TooltipLedger.Parse(tip)?.Lines.Any(line => line.Cells.SequenceEqual(expected)) == true,
+                $"RefineTooltip wrong chance or pity with {failures} failures:\n{tip}");
+        }
+        var blocked = new GearRefinePreview(false, "已是顶阶，不能再升。", 2, 2, 3, true, false, 100, 3, 4, 5, 0, 100, rules.ChancePct(5, 100));
+        assert(WorldSystemPreviewer.BuildRefineTooltip(blocked, refineRequest, rules).Length == 0,
+            "RefineTooltip should not display the computed chance for a blocked upgrade");
+
+        foreach (var (quality, outcome) in new[] { (1, "成功后品质保持不变"), (4, "成功后品质降一档（4 → 3）") })
+        {
+            var tierUp = new GearRefinePreview(true, "", 2, 3, 6, false, true, 100, 3, quality, 0,
+                rules.TierUpBasePct(3), 0, rules.TierUpChancePct(3, 0));
+            string tip = WorldSystemPreviewer.BuildRefineTooltip(tierUp, refineRequest with { Kind = GearRefineKind.TierUp }, rules);
+            assert(TooltipLedger.Parse(tip)?.Lines.Any(line => line.Cells.SequenceEqual(new[] { "无奇物升品", outcome })) == true,
+                $"RefineTooltip wrong no-Wonder outcome at quality {quality}:\n{tip}");
+        }
 
         // Shop
         var sampleItem = catalog.Items.All.First(i => i.BaseValueStones > 0);
@@ -241,9 +314,13 @@ internal static class WaveVerification
         assert(auctionTip.Contains("2 / 2") && auctionTip.Contains("逐出"), $"AuctionTip missing score/warning:\n{auctionTip}");
 
         // Stone, Medicine, Array, Beast, Gift, Clan
-        assert(WorldSystemPreviewer.BuildStoneWorkshopTooltip(null).Contains("30%"), "Stone tooltip missing 30% rough-cut risk");
+        var stone = catalog.LocationInteriors.Select(i => i.IndustryVenue?.StoneWorkshop).OfType<StoneWorkshopDefinition>().First();
+        assert(WorldSystemPreviewer.BuildStoneWorkshopTooltip(stone).Contains($"{stone.CrackChancePercent}%"), "Stone tooltip missing live crack odds");
         assert(WorldSystemPreviewer.BuildArrayTooltip(catalog, world.DeployedArrayList, player.LocationId, player).Length > 0, "Array tooltip empty");
-        assert(WorldSystemPreviewer.BuildBeastTribulationTooltip(new Xgame.Application.Beasts.BeastTribulationView("三阶", 75, Array.Empty<Xgame.Application.Beasts.BeastTribulationRow>(), "")).Contains("2"), "Beast tribulation missing 2-pill warning");
+        var trial = new Xgame.Application.Beasts.BeastTribulationView("三阶", 75, Array.Empty<Xgame.Application.Beasts.BeastTribulationRow>(), "");
+        var tribulation = catalog.CultivationModel.Tribulation;
+        assert(WorldSystemPreviewer.BuildBeastTribulationTooltip(trial, catalog.CultivationModel).Contains($"最多 {tribulation.AutoPillLimit} 次"),
+            "Beast tribulation missing live auto-dose limit");
         assert(WorldSystemPreviewer.BuildGiftFormulaNote().Contains("3×"), "Gift note missing 3x bonus");
         assert(WorldSystemPreviewer.BuildClanAndSocialNote().Contains("5"), "Clan note missing Tier 5 cap");
 

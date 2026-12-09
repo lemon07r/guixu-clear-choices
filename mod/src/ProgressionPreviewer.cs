@@ -5,6 +5,8 @@ using System.Linq;
 using Xgame.Application.Contracts;
 using Xgame.Application.Cultivation;
 using Xgame.Application.World;
+using Xgame.Domain.Characters;
+using Xgame.Domain.Cognition;
 using Xgame.Domain.Content;
 using Xgame.Domain.Cultivation;
 using Xgame.Domain.World;
@@ -38,41 +40,45 @@ public static class ProgressionPreviewer
         int Might,
         int Dao,
         int MindPower,
-        int Mana,
-        int SwiftnessPct);
+        double Mana,
+        double SwiftnessPct);
+
+    private static readonly WorldCharacter ComparisonSubject = new("clear.choices.preview",
+        new CharacterProfile("", "", null!, new[] { "fire" }, Array.Empty<string>(),
+            new Dictionary<string, int>(), new Dictionary<string, double>(), ""),
+        0, "", "", "", 1, 0, "", "", "");
 
     public static FoundationStatsDelta ComputeFoundationPeak10Stats(
         PlatformKind platform,
         BreakthroughFormTier tier,
         CultivationModelDefinition model)
     {
-        double formFactor = 1.0 + Math.Max(0, tier.RealmSharePct) / 100.0;
-        double share = RealmShareRules.ShareOf(model, 1);
-        double[] units = new double[6];
-        foreach (var (weight, group) in platform.Split)
+        int rank = model.RealmRankOf("筑基");
+        RealmDefinition foundation = model.Realms[rank];
+        WorldCharacter peak = ComparisonSubject with
         {
-            foreach (ShareStat stat in StatsInGroup(group))
+            Realm = foundation.Id,
+            RealmStage = foundation.EffectiveThreshold,
+            CultivationPoints = int.MaxValue,
+            RealmCore = new RealmCoreRecord
             {
-                units[(int)stat] += share * formFactor * weight;
+                Platform = platform.Id,
+                Forms = new Dictionary<string, string> { [foundation.Id] = tier.Name }
             }
-        }
-
-        double vitScale = model.StatShares.VitalityScale > 0 ? model.StatShares.VitalityScale : 1.3;
-        int hp = (int)Math.Round(units[(int)ShareStat.Vitality] * RealmShareRules.UnitOf(model, ShareStat.Vitality, 1) * vitScale, MidpointRounding.AwayFromZero);
-        int might = (int)Math.Round(units[(int)ShareStat.Attack] * RealmShareRules.UnitOf(model, ShareStat.Attack, 1), MidpointRounding.AwayFromZero);
-        int dao = (int)Math.Round(units[(int)ShareStat.Spell] * RealmShareRules.UnitOf(model, ShareStat.Spell, 1), MidpointRounding.AwayFromZero);
-        int mind = (int)Math.Round(units[(int)ShareStat.Spirit] * RealmShareRules.UnitOf(model, ShareStat.Spirit, 1), MidpointRounding.AwayFromZero);
-        int mana = (int)Math.Round(units[(int)ShareStat.Focus] * RealmShareRules.UnitOf(model, ShareStat.Focus, 1), MidpointRounding.AwayFromZero);
-        int swift = (int)Math.Round(units[(int)ShareStat.Swiftness] * RealmShareRules.UnitOf(model, ShareStat.Swiftness, 1), MidpointRounding.AwayFromZero);
-        return new FoundationStatsDelta(hp, might, dao, mind, mana, swift);
+        };
+        // Zero only the Foundation packet in a private model copy, so prior realms and tracks cancel.
+        var baselineRealms = model.Realms.ToList();
+        baselineRealms[rank] = foundation with { Share = 0 };
+        RealmPoints total = RealmShareRules.Of(peak, model);
+        RealmPoints baseline = RealmShareRules.Of(peak, model with { Realms = baselineRealms });
+        return new FoundationStatsDelta(total.Vitality - baseline.Vitality, total.Attack - baseline.Attack,
+            total.Spell - baseline.Spell, total.Spirit - baseline.Spirit, total.Focus - baseline.Focus,
+            total.Swiftness - baseline.Swiftness);
     }
 
-    private static IEnumerable<ShareStat> StatsInGroup(ShareGroup group) => group switch
-    {
-        ShareGroup.Body => new[] { ShareStat.Vitality, ShareStat.Attack, ShareStat.Swiftness },
-        ShareGroup.Spirit => new[] { ShareStat.Spirit, ShareStat.Spell, ShareStat.Focus },
-        _ => new[] { ShareStat.Vitality, ShareStat.Spirit, ShareStat.Attack, ShareStat.Spell, ShareStat.Focus, ShareStat.Swiftness }
-    };
+    internal static string FoundationDeltaLabel(CultivationModelDefinition model) => PreviewText.L(
+        $"筑基境界份额：入境 {model.StatShares.EntryShares:0.##} 份及满层进度，不含炼体/炼神",
+        $"Foundation realm shares only: {model.StatShares.EntryShares:0.##} entry shares plus peak-stage progress (excludes Body/Spirit tracks)");
 
     public static IReadOnlyList<FoundationReachability> AnalyzeFoundationReachability(
         IReadOnlyList<string> strokesAfterPick,
@@ -181,8 +187,8 @@ public static class ProgressionPreviewer
             string traitText = trait != null ? PreviewText.T(trait.Text) : "-";
             string split = FormatSplit(p);
             string stats = PreviewText.L(
-                $"气血+{delta.VitalityHp} 杀伐+{delta.Might} 道法+{delta.Dao} 念力+{delta.MindPower} 灵力+{delta.Mana} 遁速+{delta.SwiftnessPct}%",
-                $"HP+{delta.VitalityHp} Might+{delta.Might} Dao+{delta.Dao} Mind+{delta.MindPower} Mana+{delta.Mana} Swift+{delta.SwiftnessPct}%");
+                $"气血+{delta.VitalityHp} 杀伐+{delta.Might} 道法+{delta.Dao} 念力+{delta.MindPower} 灵力+{delta.Mana:0.##} 遁速+{delta.SwiftnessPct:0.##}%",
+                $"HP+{delta.VitalityHp} Might+{delta.Might} Dao+{delta.Dao} Mind+{delta.MindPower} Mana+{delta.Mana:0.##} Swift+{delta.SwiftnessPct:0.##}%");
             string lean = string.Join("→", RealmCoreRules.GoldenLeanOf(p).Select(s => PreviewText.T(RealmCoreRules.GoldenName(s))));
             rows.Add(new PlatformComparisonRow(
                 p,
@@ -200,9 +206,10 @@ public static class ProgressionPreviewer
         RealmCoreView view,
         int slot,
         RealmStrokeCard card,
-        CultivationModelDefinition model,
+        IContentCatalog content,
         WorldCharacter? player)
     {
+        CultivationModelDefinition model = content.CultivationModel;
         var lb = new PreviewText.LedgerBuilder(24);
         bool isRootless = player != null && player.Profile.SpiritualRootIds.Count == 0;
         List<string> beforeStrokes = view.Strokes
@@ -239,7 +246,7 @@ public static class ProgressionPreviewer
         FoundationStatsDelta lowStats = ComputeFoundationPeak10Stats(projected, lowTier, model);
         FoundationStatsDelta peakStats = ComputeFoundationPeak10Stats(projected, peakTier, model);
 
-        lb.Group(PreviewText.L("筑基十台满层增量", "Foundation Peak10 Delta"));
+        lb.Group(FoundationDeltaLabel(model));
         lb.Row(TooltipLedger.Tone.Plain,
             PreviewText.L("下～顶", "Low–Peak"),
             PreviewText.L(
@@ -248,8 +255,8 @@ public static class ProgressionPreviewer
         lb.Row(TooltipLedger.Tone.Plain,
             PreviewText.L("念力/灵力/遁速", "Mind/Mana/Swift"),
             PreviewText.L(
-                $"念力 +{lowStats.MindPower}～+{peakStats.MindPower} · 灵力 +{lowStats.Mana}～+{peakStats.Mana} · 遁速 +{lowStats.SwiftnessPct}～+{peakStats.SwiftnessPct}%",
-                $"Mind +{lowStats.MindPower}–+{peakStats.MindPower} · Mana +{lowStats.Mana}–+{peakStats.Mana} · Swift +{lowStats.SwiftnessPct}–+{peakStats.SwiftnessPct}%"));
+                $"念力 +{lowStats.MindPower}～+{peakStats.MindPower} · 灵力 +{lowStats.Mana:0.##}～+{peakStats.Mana:0.##} · 遁速 +{lowStats.SwiftnessPct:0.##}～+{peakStats.SwiftnessPct:0.##}%",
+                $"Mind +{lowStats.MindPower}–+{peakStats.MindPower} · Mana +{lowStats.Mana:0.##}–+{peakStats.Mana:0.##} · Swift +{lowStats.SwiftnessPct:0.##}–+{peakStats.SwiftnessPct:0.##}%"));
 
         lb.Group(PreviewText.L("道台特性（四档成色）", "Platform Trait (4 Tiers)"));
         foreach (BreakthroughFormTier tier in model.BreakthroughForm.Tiers.OrderBy(t => t.MinScore))
@@ -263,10 +270,11 @@ public static class ProgressionPreviewer
 
         int gate2 = CombatLoadoutRules.SpiritGateOf(model, "筑基");
         int gate3 = CombatLoadoutRules.SpiritGateOf(model, "金丹");
-        int curMind = player != null ? (int)Math.Round((double)RealmShareRules.Of(player, model).Spirit) : 0;
+        int curMind = player != null ? SpiritSenseRules.ControlCapacityOf(player, model,
+            content.CultivationMethods, content.Items, content.Effects, content.Engravings, content.CombatMethods) : 0;
         string gateText = player != null
-            ? PreviewText.L($"当前境域念力 {curMind}（第2格 >{gate2} · 第3格 >{gate3}）",
-                $"Realm Mind {curMind} (Slot 2 >{gate2} · Slot 3 >{gate3})")
+            ? PreviewText.L($"当前可控念力 {curMind}（第2格 >{gate2} · 第3格 >{gate3}）",
+                $"Control Capacity {curMind} (Slot 2 >{gate2} · Slot 3 >{gate3})")
             : PreviewText.L($"第2格 >{gate2} · 第3格 >{gate3}", $"Slot 2 >{gate2} · Slot 3 >{gate3}");
         lb.Row(TooltipLedger.Tone.Muted,
             PreviewText.L("法宝念力门槛", "Artifact Mind Gates"),
@@ -322,9 +330,13 @@ public static class ProgressionPreviewer
                 PreviewText.L($"本系伤害 +{dmg:0.#}% · {traitStr}", $"Class Dmg +{dmg:0.#}% · {traitStr}"));
         }
 
+        WorldCharacter core = ComparisonSubject with { Realm = "金丹" };
+        double entry = RealmCoreRules.DanGrowth(core, model) * 100;
+        double step = RealmCoreRules.DanGrowth(core with { RealmStage = 2 }, model) * 100 - entry;
+        double peak = RealmCoreRules.DanGrowth(core with { RealmStage = model.Realm("金丹")!.EffectiveThreshold }, model) * 100;
         lb.Tail(PreviewText.L(
-            "规则：筑基每台仅从你修习层数最高的至多4类功法中择一；突破金丹时立即生效50%，金丹十转每转+5%至100%。",
-            "Rule: Each Foundation stage offers up to your 4 highest-layer classes; 50% active at Core entry, +5%/stage to 100%."));
+            $"规则：筑基每台最多提供4类功法，先保留至多2个已有印记的领先流派，再按修习层数补足。结丹时生效 {entry:0.##}%，每转约增 {step:0.##} 个百分点，至 {peak:0.##}%。",
+            $"Rule: Each Foundation stage offers up to 4 classes, keeping up to 2 leaders from prior marks before filling by learned layer. Core traits start at {entry:0.##}% and gain about {step:0.##} percentage points per stage up to {peak:0.##}%."));
         return lb.Build();
     }
 
@@ -378,7 +390,8 @@ public static class ProgressionPreviewer
             lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("散给族人", "Clan Shelter"),
                 PreviewText.L($"荫庇强度 {growthPct:0.#}%（每笔 +5%，非随小境界增长）", $"Shelter power {growthPct:0.#}% (+5%/pick; does NOT auto-scale by stage)"));
             lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("覆盖范围", "Scope"),
-                PreviewText.L("同郡族人/同门皆受荫（同名取Max不叠加）", "Same-county clan & sectmates (takes Max, non-stacking)"));
+                PreviewText.L("荫庇同郡族人及同门；绵延仅限同族（同名取最高，不叠加）",
+                    "Shelter covers clan and sectmates in the same county; Lineage is clan-only (highest wins, no stacking)."));
         }
         else if (card.Value == "heir")
         {
@@ -386,7 +399,8 @@ public static class ProgressionPreviewer
             lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("留给后人", "Heir Legacy"),
                 PreviewText.L($"选后累计 {afterHeir} 笔（2/4/6 笔各解锁一档）", $"{afterHeir} picks after choice (breakpoints at 2 / 4 / 6)"));
             lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("2 / 4 / 6 笔", "Tiers 2 / 4 / 6"),
-                PreviewText.L("2传1条气运 · 4易出灵根与+1先天 · 6修炼+20%与免死1次", "2: inherit 1 fortune · 4: root/fortune+1 · 6: +20% cult & 1 death save"));
+                PreviewText.L("2：死亡或飞升时继承人获1条气运 · 4：子女更易有灵根且先天气运+1条 · 6：继承人修炼+20%，免死1次",
+                    "2: heir gains one fortune on death or ascension · 4: children are more likely to have roots and gain one innate fortune · 6: heir gets +20% cultivation and one death save"));
         }
         else if (insightId != null)
         {
@@ -559,7 +573,7 @@ public static class ProgressionPreviewer
             lines.Add(new BreakthroughLine("气运与法宝", fortune, PreviewText.L("气运及护道法宝加成", "Fortunes & protective artifacts"), Met: true));
         }
 
-        int diff = DifficultyBreakthroughModifier(world);
+        int diff = PlayerDifficulty.For(player.PersonId).BreakthroughBonus;
         if (diff != 0 && !existingLabels.Contains("难度"))
         {
             lines.Add(new BreakthroughLine("难度", diff, PreviewText.L("当前世界难度修正", "World difficulty modifier"), Met: true));
@@ -576,11 +590,6 @@ public static class ProgressionPreviewer
             return preview;
         }
         return preview with { Lines = lines };
-    }
-
-    private static int DifficultyBreakthroughModifier(WorldSnapshot world)
-    {
-        return PlayerDifficulty.For(world.PlayerPersonId).BreakthroughBonus;
     }
 
     private static int SoulModifierOf(WorldSnapshot world, WorldCharacter player, CultivationModelDefinition model)

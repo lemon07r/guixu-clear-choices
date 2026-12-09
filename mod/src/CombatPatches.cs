@@ -1,7 +1,9 @@
 using System;
+using System.Linq;
 using System.Reflection;
 using Godot;
 using HarmonyLib;
+using Xgame.Application.Cultivation;
 using Xgame.Domain.Content;
 using Xgame.Domain.World;
 using Xgame.GodotPresentation.Navigation;
@@ -18,6 +20,10 @@ internal static class CombatPatches
 
     private static readonly AccessTools.FieldRef<MethodPanel, ScreenContext>? MethodContextRef =
         PatchUtil.SafeFieldRef<MethodPanel, ScreenContext>("_context");
+    private static readonly AccessTools.FieldRef<MethodPanel, MethodLoadoutView>? MethodViewRef =
+        PatchUtil.SafeFieldRef<MethodPanel, MethodLoadoutView>("_shownMethods");
+    private static readonly AccessTools.FieldRef<MethodPanel, string?>? MethodSubjectRef =
+        PatchUtil.SafeFieldRef<MethodPanel, string?>("_subjectId");
 
     public static void Apply(Harmony harmony)
     {
@@ -67,11 +73,15 @@ internal static class CombatPatches
     private static void AfterBindSkillTooltip(MethodPanel __instance, Control control, string id)
     {
         if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowCombatDetails) return;
-        if (MethodContextRef == null || !GodotObject.IsInstanceValid(control)) return;
+        if (PreviewText.DisableGodotIcalls || MethodContextRef == null || MethodViewRef == null || MethodSubjectRef == null || !GodotObject.IsInstanceValid(control)) return;
         try
         {
             ScreenContext ctx = MethodContextRef(__instance);
-            WorldCharacter? player = ctx.GetActiveWorld()?.PlayerCharacter;
+            WorldSnapshot? world = ctx.GetActiveWorld();
+            string? subjectId = MethodSubjectRef(__instance);
+            // Do not expose a read-only subject's loadout effects through a skill tooltip.
+            WorldCharacter? player = subjectId == null || subjectId == world?.PlayerPersonId ? world?.PlayerCharacter : null;
+            int rank = MethodViewRef(__instance).Moves.FirstOrDefault(m => m.MethodId == id)?.CurrentRank ?? 1;
             CombatMethodDefinition? def = null;
             foreach (var m in ctx.Content.CombatMethods)
             {
@@ -81,7 +91,7 @@ internal static class CombatPatches
                     break;
                 }
             }
-            string extra = CombatPreviewer.BuildMethodExtraTooltip(ctx.Content, player, def);
+            string extra = CombatPreviewer.BuildMethodExtraTooltip(ctx.Content, player, def, rank);
             if (!string.IsNullOrEmpty(extra))
             {
                 control.TooltipText = PatchUtil.MergeTooltip(control.TooltipText, extra);

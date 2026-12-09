@@ -59,7 +59,8 @@ public static class BuildAndGearPreviewer
         AffixEntry entry,
         AffixTableDefinition table,
         WorldCharacter? player,
-        ItemCatalogDefinition? items)
+        ItemCatalogDefinition? items,
+        bool previewFortunePick = true)
     {
         var lines = new List<string>();
         double gearScale = AffixStackRules.GearScaleOf(entry, table);
@@ -91,10 +92,18 @@ public static class BuildAndGearPreviewer
             if (held != null)
             {
                 double cur = held.Factor;
-                double next = AffixStackRules.CombinedFactor(entry, held.Sources.Select(s => s.Factor).Append(1.0));
-                lines.Add(PreviewText.L(
-                    $"· 当前持有：{held.Copies} 条（合计倍率 {cur:0.##}×）→ 选此项后：{held.Copies + 1} 条（{next:0.##}×）",
-                    $"· Currently held: {held.Copies} copy/copies ({cur:0.##}×) → after pick: {held.Copies + 1} ({next:0.##}×)"));
+                if (previewFortunePick)
+                {
+                    double next = AffixStackRules.CombinedFactor(entry, held.Sources.Select(s => s.Factor).Append(1.0));
+                    lines.Add(PreviewText.L(
+                        $"· 当前持有：{held.Copies} 条（合计倍率 {cur:0.##}×）→ 选此项后：{held.Copies + 1} 条（{next:0.##}×）",
+                        $"· Currently held: {held.Copies} copy/copies ({cur:0.##}×) → after pick: {held.Copies + 1} ({next:0.##}×)"));
+                }
+                else
+                {
+                    lines.Add(PreviewText.L($"· 当前生效：{held.Copies} 条（合计倍率 {cur:0.##}×）",
+                        $"· Currently active: {held.Copies} ({cur:0.##}× combined)"));
+                }
             }
         }
 
@@ -168,8 +177,16 @@ public static class BuildAndGearPreviewer
         string s2 = sp > g2 ? PreviewText.L("已开", "Open") : PreviewText.L($"差 {g2 - sp + 1}", $"need +{g2 - sp + 1}");
         string s3 = sp > g3 ? PreviewText.L("已开", "Open") : PreviewText.L($"差 {g3 - sp + 1}", $"need +{g3 - sp + 1}");
         return PreviewText.L(
-            $"法宝格门槛：第2格 >{g2}（{s2}）｜第3格 >{g3}（{s3}）\n符箓连催门槛：25 / 100 / 400 / 1600 / 6400（间隔 3s）\n领域相争：念力高者压制。",
-            $"Artifact Slots: Slot 2 >{g2} ({s2}) | Slot 3 >{g3} ({s3})\nTalisman recasts: 25 / 100 / 400 / 1600 / 6400 (3s gap)\nDomain clash: higher Mind Power wins.");
+            $"法宝可控念力门槛：第2格 >{g2}（{s2}）｜第3格 >{g3}（{s3}）\n领域相争：念力高者压制。",
+            $"Artifact Control Capacity: Slot 2 >{g2} ({s2}) | Slot 3 >{g3} ({s3})\nDomain clash: higher Mind Power wins.") + TalismanRecastExtra(content.CombatModel);
+    }
+
+    internal static string TalismanRecastExtra(CombatModelDefinition combat)
+    {
+        if (combat.TalismanRecast is not { MindByTier: { Count: > 0 } tiers } recast) return "";
+        string costs = string.Join(" / ", tiers);
+        return PreviewText.L($"\n符箓连催念力消耗（按品阶）：{costs}（间隔 {recast.GapSeconds:0.##} 秒）",
+            $"\nTalisman recast Mind cost by tier: {costs} ({recast.GapSeconds:0.##}s gap)");
     }
 
     public static string BuildStatusResistExtra(double resistValue)
@@ -180,11 +197,10 @@ public static class BuildAndGearPreviewer
             $"Control duration multiplier: {durPct:0.#}% (100/(100+R)); applies to Stun/Sluggish/Blind/slow Pace only.");
     }
 
-    public static string BuildSwiftnessExtra()
+    public static string BuildSwiftnessExtra(CombatModelDefinition combat)
     {
-        return PreviewText.L(
-            "妖兽隐藏机制：自带额外 +10% + 25%×境界 闪避加成；遁速亦提升战中撤离速度。",
-            "Beast hidden rule: beasts gain +10% + 25%/realm hidden evasion; Swiftness also speeds Flee.");
+        return CombatPreviewer.BeastEvasionText(combat) + PreviewText.L(
+            "；遁速亦提升战中撤离速度。", "; Swiftness also speeds fleeing.");
     }
 
     public static string BuildItemDeepDetails(
@@ -197,13 +213,26 @@ public static class BuildAndGearPreviewer
         var lines = new List<string>();
         WorldCharacter? player = world?.PlayerCharacter;
 
-        if (stack.Affix != null)
+        foreach (string id in stack.Affixes.Select(a => a.Id).Distinct(StringComparer.Ordinal))
         {
-            AffixEntry? entry = content.Affixes.EntryById(stack.Affix.Id);
+            AffixEntry? entry = content.Affixes.EntryById(id);
             if (entry != null)
             {
-                lines.Add(BuildAcquiredAffixNotes(entry, content.Affixes, player, content.Items));
+                lines.Add(PreviewText.T(entry.Name) + "\n" + BuildAcquiredAffixNotes(entry, content.Affixes, player, content.Items, previewFortunePick: false));
             }
+        }
+
+        if (def.Equipment != null && content.CombatModel.Gear is { UntieredStats: { Count: > 0 } stats } gear)
+        {
+            string names = string.Join(PreviewText.L("、", ", "), stats.Select(stat => stat switch
+            {
+                "crit" => PreviewText.L("暴击", "Crit"),
+                "lifesteal" => PreviewText.L("吸血", "Lifesteal"),
+                "status_resist" => PreviewText.L("状态抗性", "Status Resist"),
+                _ => PreviewText.T(stat)
+            }));
+            lines.Add(PreviewText.L($"· {names}词条自1品起不随品阶增长；基础倍率 ×{gear.UntieredScale:0.##}。",
+                $"· {names} lines do not scale with tier from Tier 1 onward (base multiplier ×{gear.UntieredScale:0.##})."));
         }
 
         if (ArtifactRules.IsArtifact(def))
@@ -220,8 +249,8 @@ public static class BuildAndGearPreviewer
                 if (NatalArtifactRules.IsNatal(stack))
                 {
                     lines.Add(PreviewText.L(
-                        $"· 本命法宝：当前境界温养上限 {ceil} 品；若跨品重炼且不用保品奇物，品质会重置。",
-                        $"· Natal Artifact: nurture ceiling Tier {ceil}; tier-up refine without Wonder resets quality."));
+                        $"· 本命法宝：当前境界温养上限 {ceil} 品；不投奇物而升品成功时，最低档品质不变，更高品质降一档。",
+                        $"· Natal Artifact: nurture ceiling Tier {ceil}. On a successful tier-up without a Wonder, quality 1 stays unchanged; higher quality drops one step."));
                 }
             }
         }
@@ -239,10 +268,11 @@ public static class BuildAndGearPreviewer
             int cap = PillToxinRules.ThresholdOf(player, model);
             int room = PillPoolRules.RoomOf(player, model);
             int severe = PillToxinRules.StageFloor(player, model, ToxinStage.Grave);
-            int dissolve = Math.Max(1, model.InjuryModel.ToxinDissolvePerDay);
+            int dissolve = model.InjuryModel.ToxinDissolvePerDay;
+            int cultivating = CultivatingDissolve(model.InjuryModel);
             lines.Add(PreviewText.L(
-                $"· 药力池余量：{room} / {cap}（重度减益线 {severe}；常日化 {dissolve}/日，闭关 {dissolve * 2}/日）",
-                $"· Pill Pool room: {room} / {cap} (Severe line {severe}; dissolves {dissolve}/day, {dissolve * 2}/day seclusion)"));
+                $"· 药力池余量：{room} / {cap}（重度减益线 {severe}；常日化 {dissolve}/日，修炼时 {cultivating}/日）",
+                $"· Pill Pool room: {room} / {cap} (severe threshold {severe}; dissolves {dissolve}/day normally, {cultivating}/day while cultivating)"));
         }
 
         return string.Join("\n", lines.Where(l => !string.IsNullOrEmpty(l)));
@@ -276,22 +306,35 @@ public static class BuildAndGearPreviewer
         int severe = PillToxinRules.StageFloor(player, model, ToxinStage.Grave);
         int fatal = PillToxinRules.StageFloor(player, model, ToxinStage.Fatal);
         int decay = PillToxinRules.BodyDecayOf(player, model);
-        int dissolve = Math.Max(1, model.InjuryModel.ToxinDissolvePerDay);
+        InjuryModelDefinition injury = model.InjuryModel;
+        int dissolve = injury.ToxinDissolvePerDay;
         int pending = PillPoolRules.PendingOf(player);
         int room = PillPoolRules.RoomOf(player, model);
 
         string toxinTip = PreviewText.L(
-            $"丹毒上限 ＝ 200 ＋ 10×炼体已修层（当前 {cap}）\n阈值：≥{severe}（50%）重度减益，≥{fatal}（100%）毒发重伤\n每月自然消退：{decay}（16 ＋ 10×炼神圆满境）",
-            $"Toxin cap = 200 + 10×Body layers ({cap})\nThresholds: ≥{severe} (50%) Severe, ≥{fatal} (100%) Fatal\nMonthly decay: {decay} (16 + 10×Spirit realms)");
+            $"当前丹毒上限 {cap}；≥{severe} 重度减益，≥{fatal} 毒发危伤。每月自然消退 {decay}。\n",
+            $"Current toxin cap {cap}; severe at ≥{severe}, critical injury at ≥{fatal}. Natural monthly decay: {decay}.\n") + ToxinRuleText(injury);
 
         string pendingTip = PreviewText.L(
-            $"待化药力：{pending} 点\n常日化药：{dissolve}/日｜闭关化药：{dissolve * 2}/日",
-            $"Pending pill pool: {pending} pts\nDissolve rate: {dissolve}/day normal | {dissolve * 2}/day seclusion");
+            $"待化药力：{pending} 点\n常日化药：{dissolve}/日｜修炼化药：{CultivatingDissolve(injury)}/日",
+            $"Pending pill pool: {pending} pts\nDissolve rate: {dissolve}/day normally | {CultivatingDissolve(injury)}/day while cultivating");
 
         string roomTip = PreviewText.L(
             $"已占用（丹毒＋待化）：{PillPoolRules.UsedOf(player)} / {cap}\n剩余可服上限：{room} 点",
             $"Used (Toxin + Pending): {PillPoolRules.UsedOf(player)} / {cap}\nRemaining safe capacity: {room} pts");
 
         return (toxinTip, pendingTip, roomTip);
+    }
+
+    private static int CultivatingDissolve(InjuryModelDefinition injury) =>
+        injury.ToxinDissolvePerDay * Math.Max(100, injury.ToxinDissolveCultivatingPct) / 100;
+
+    internal static string ToxinRuleText(InjuryModelDefinition injury)
+    {
+        int severe = injury.ToxinStageSpec(ToxinStage.Grave).AtThresholdPct;
+        int critical = injury.ToxinStageSpec(ToxinStage.Fatal).AtThresholdPct;
+        return PreviewText.L(
+            $"上限 {injury.ToxinThresholdBase}+{injury.ToxinThresholdPerBodyLayer}×炼体已修层；达上限 {severe}% 重度减益，{critical}% 毒发危伤；每月自然消退 {injury.ToxinBodyDecayOf(0)}+{injury.ToxinDecayPerSpiritRealm}×炼神圆满境。",
+            $"Cap: {injury.ToxinThresholdBase}+{injury.ToxinThresholdPerBodyLayer}×Body layers; severe penalty at {severe}% of cap, critical injury at {critical}%; natural monthly decay: {injury.ToxinBodyDecayOf(0)}+{injury.ToxinDecayPerSpiritRealm}×completed Spirit realms.");
     }
 }

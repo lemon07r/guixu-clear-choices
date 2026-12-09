@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Guixu.Stage.Combat;
+using Guixu.Stage.Contracts;
 using Xgame.Application.Cognition;
+using Xgame.Application.Combat;
 using Xgame.Application.Contracts;
 using Xgame.Domain.Content;
 using Xgame.Domain.World;
@@ -13,6 +15,19 @@ namespace ClearChoices;
 
 public static class CombatPreviewer
 {
+    private static readonly int DefaultSummonCap = new CombatSetup
+    {
+        Arena = default,
+        Units = Array.Empty<UnitStart>(),
+        Skills = new Dictionary<string, SkillSpec>(),
+        Policies = new Dictionary<string, PolicyWeights>(),
+        DefeatThresholdPct = 0
+    }.SummonCapPerTeam;
+
+    internal static string BeastEvasionText(CombatModelDefinition combat) => PreviewText.L(
+        $"妖兽作为守方额外获得 {combat.BeastEvasionPct:+0.##;-0.##;0}% 闪避，每高于对手一大境再增加 {combat.BeastEvasionPerRealmPct:0.##} 个百分点",
+        $"Defending beasts get {combat.BeastEvasionPct:+0.##;-0.##;0}% evasion, plus {combat.BeastEvasionPerRealmPct:0.##} percentage points per realm above the attacker");
+
     public static string BuildFaceoffBreakdown(
         IContentCatalog content,
         WorldSnapshot? world,
@@ -21,14 +36,15 @@ public static class CombatPreviewer
     {
         var lb = new PreviewText.LedgerBuilder(18);
         lb.Group(PreviewText.L("战前机制透视", "Pre-Battle Mechanics"));
+        CombatModelDefinition combat = content.CombatModel;
 
         var setup = view.Session?.Setup;
         if (setup != null)
         {
             string stakeText = setup.Stake switch
             {
-                Stake.Spar => PreviewText.L("切磋（败者保留约 60% 气血，不结死仇）", "Spar (loser keeps ~60% HP, non-lethal)"),
-                Stake.Contest => PreviewText.L("较艺/争锋（败者留 25% 气血，受轻伤/重伤）", "Contest (loser kept at 25% HP)"),
+                Stake.Spar => PreviewText.L($"切磋（败北线 {setup.DefeatThresholdPct}% 气血）", $"Spar (defeat threshold: {setup.DefeatThresholdPct}% HP)"),
+                Stake.Contest => PreviewText.L($"较艺/争锋（败北线 {setup.DefeatThresholdPct}% 气血）", $"Contest (defeat threshold: {setup.DefeatThresholdPct}% HP)"),
                 _ => PreviewText.L("死斗（气血归零即分生死）", "Duel (lethal at 0 HP)")
             };
             lb.Row(setup.Stake == Stake.Duel ? TooltipLedger.Tone.Loss : TooltipLedger.Tone.Plain,
@@ -42,8 +58,9 @@ public static class CombatPreviewer
             }
             if (setup.StalemateSeconds > 0)
             {
-                lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("僵持判平", "Stalemate"),
-                    PreviewText.L($"{setup.StalemateSeconds:0.#}s 无决胜自动收手", $"Auto-draw at {setup.StalemateSeconds:0.#}s"));
+                lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("僵持裁定", "Stalemate"),
+                    PreviewText.L($"滚动比较 {setup.StalemateSeconds:0.#} 秒前后的各队气血与护盾总和；若各队总和均未减少，则裁定一方获胜或判平。",
+                        $"Compares each team's combined HP and shields across a rolling {setup.StalemateSeconds:0.#}s window. If no team ends the window lower, the fight ends in a judged win or a draw."));
             }
         }
 
@@ -61,18 +78,30 @@ public static class CombatPreviewer
         if (view.Boss)
         {
             lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("头目/独行加成", "Boss/Solo Scaling"),
-                PreviewText.L("头目与独行强者具备高额气血与伤害倍率（1.5×～4×）", "Boss/solo foes carry 1.5×–4× HP & damage scaling"));
+                PreviewText.L("头目与独行强敌可有气血及伤害倍率，具体取决于敌人类型与交锋条件",
+                    "Bosses and solo foes can have HP and damage scaling, depending on foe type and encounter."));
         }
 
         if (hasKnownBeast)
         {
             lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("妖兽隐藏机制", "Beast Hidden Rule"),
-                PreviewText.L("妖兽自带 +10% + 25%×境界 隐藏闪避；部分强妖具自爆倾向",
-                    "Beasts gain +10% + 25%/realm hidden evasion; watch for self-destruct cues"));
+                BeastEvasionText(combat));
+            if (combat.LowQiSoloMaxStage > 0)
+            {
+                string unbuffed = combat.LowQiSoloBeastVitalityScale == 1 && combat.LowQiSoloBeastDamageScale == 1
+                    ? PreviewText.L("（无加成）", " (no buff)") : "";
+                lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("炼气初期遭遇战", "Early-Qi Encounters"),
+                    PreviewText.L($"玩家亲自操控炼气 1–{combat.LowQiSoloMaxStage} 层的角色迎战时，遭遇战中独行、非头目的妖兽气血 ×{combat.LowQiSoloBeastVitalityScale:0.##}，伤害 ×{combat.LowQiSoloBeastDamageScale:0.##}",
+                        $"When the player controls a fighter at Qi stages 1–{combat.LowQiSoloMaxStage}, a solo non-boss encounter beast has HP ×{combat.LowQiSoloBeastVitalityScale:0.##} and damage ×{combat.LowQiSoloBeastDamageScale:0.##}") + unbuffed);
+            }
         }
 
-        lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("战姿 · 决意", "Stance · Decisive"),
-            PreviewText.L("造成伤害 +25%，受到伤害亦 +25%", "+25% damage dealt, +25% damage taken"));
+        if (combat.AllStances.TryGetValue("decisive", out CombatStanceDefinition? stance))
+        {
+            lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("战姿 · 速决", "Stance · Decisive"),
+                PreviewText.L($"造成伤害 {PreviewText.Signed(stance.DamageBonusPct)}%，受到伤害 {PreviewText.Signed(stance.IncomingDamageBonusPct)}%",
+                    $"{PreviewText.Signed(stance.DamageBonusPct)}% damage dealt, {PreviewText.Signed(stance.IncomingDamageBonusPct)}% damage taken"));
+        }
 
         if (view.CaptureOffered)
         {
@@ -112,13 +141,15 @@ public static class CombatPreviewer
     public static string BuildMethodExtraTooltip(
         IContentCatalog content,
         WorldCharacter? player,
-        CombatMethodDefinition? method)
+        CombatMethodDefinition? method,
+        int rank = 1)
     {
         if (method == null)
         {
             return string.Empty;
         }
 
+        method = method.AtRank(Math.Max(1, rank));
         var lines = new List<string>();
 
         // Scaling & fixed/sealed damage rule
@@ -134,27 +165,51 @@ public static class CombatPreviewer
                 $"· Scaling: {stat} (note: flat/sealed damage cannot crit or lifesteal)"));
         }
 
-        // Live FocusCost discount for current player (90% cap, min 1)
-        if (method.FocusCost > 0)
+        double baseMana = method.FocusCost;
+        double entryDiscount = 0;
+        if (player != null && baseMana > 0)
         {
-            if (player != null)
+            // The panel is outside combat. Use the loadout's entry statuses, not temporary in-fight buffs.
+            var loadout = CombatService.LoadoutFor(player, content.CombatMethods, new CombatStanceDefinition(),
+                content.CultivationModel, content.Items, content.Effects, content.CombatModel,
+                content.CultivationMethods, content.Engravings);
+            if (loadout.Methods.FirstOrDefault(m => m.Id == method.Id) is CombatMethodDefinition equipped)
             {
-                double rawDiscount = player.Profile.InnatePanel.GetValueOrDefault("focus_cost_pct");
-                double cappedDiscount = Math.Clamp(rawDiscount, 0.0, 90.0);
-                int actualCost = Math.Max(1, (int)Math.Round(method.FocusCost * (1.0 - cappedDiscount / 100.0), MidpointRounding.AwayFromZero));
-                if (cappedDiscount > 0)
+                baseMana = equipped.FocusCost;
+            }
+            else if (method.Id.StartsWith("method.spell.", StringComparison.Ordinal))
+            {
+                double adjustment = ActiveEffectRules.WorldBonusPct(player, content.Items, content.Effects,
+                    content.Engravings, content.CultivationMethods, "spell_focus_cost", content.CombatMethods);
+                if (adjustment != 0)
                 {
-                    lines.Add(PreviewText.L(
-                        $"· 灵力消耗：原耗 {method.FocusCost:0.#} → 当前减免 {cappedDiscount:0.#}% 后实耗 {actualCost}（减免封顶 90%，最低 1 点）",
-                        $"· Mana Cost: {method.FocusCost:0.#} → {actualCost} after {cappedDiscount:0.#}% discount (90% cap, min 1)"));
-                }
-                else
-                {
-                    lines.Add(PreviewText.L(
-                        $"· 灵力消耗：{method.FocusCost:0.#}（灵力减耗总计封顶 90%，最低耗 1 点）",
-                        $"· Mana Cost: {method.FocusCost:0.#} (total cost reduction caps at 90%, min 1)"));
+                    baseMana = Math.Max(1, Math.Floor(baseMana * (1 + adjustment / 100)));
                 }
             }
+            entryDiscount = loadout.EntryStatusList.Where(e => e.Kind == EffectKind.FocusDiscount && !e.IsInstant)
+                .GroupBy(e => e.Id, StringComparer.Ordinal)
+                .Sum(g => g.Aggregate((a, b) => b.Might.Exceeds(a.Might) ? b : a).AmountPct);
+        }
+
+        if (method.FocusCost > 0)
+        {
+            int rounded = (int)Math.Round(baseMana);
+            double discount = Math.Clamp(entryDiscount, 0.0, 90.0);
+            int cost = rounded > 0 && discount > 0
+                ? Math.Max(1, (int)Math.Floor(rounded * (100 - discount) / 100))
+                : rounded;
+            lines.Add(discount > 0 ? PreviewText.L(
+                $"· 常规施法灵力消耗：{rounded} → {cost}（已知入场效果减免 {discount:0.##}%）",
+                $"· Normal cast cost: {rounded} mana → {cost} with {discount:0.##}% from known entry effects") : PreviewText.L(
+                $"· 常规施法灵力消耗：{rounded}（未计战中减耗）", $"· Normal cast cost: {rounded} mana before in-fight discounts"));
+            lines.Add(PreviewText.L("· 战中减耗合计封顶 90%，正消耗减免后向下取整，最低 1 点；触发免耗时则为 0。",
+                "· Active discounts add together, cap at 90%, and round positive costs down to a minimum of 1. A Free Cast proc can reduce the cost to 0."));
+        }
+
+        if (method.Summon)
+        {
+            lines.Add(PreviewText.L($"· 召唤：每队默认最多同时存在 {DefaultSummonCap} 个召唤单位。",
+                $"· Summon: default cap of {DefaultSummonCap} active summons per team."));
         }
 
         // Elemental / reaction / family rules

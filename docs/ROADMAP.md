@@ -1,6 +1,6 @@
 # Clear Choices (`clear.choices`) — Mechanical Transparency Roadmap
 
-Verified against **Guixu Cultivation: Mortal Realm v0.15.10** (`Xgame.Domain.dll`, `Xgame.Application.dll`, `Xgame.dll`, `Guixu.Stage.Core.dll`, `GuixuMortalRealm.pck`).
+Verified against **Guixu Cultivation: Mortal Realm v0.15.10** (`Xgame.Domain.dll`, `Xgame.Application.dll`, `Xgame.dll`, `Guixu.Stage.Core.dll`, `GuixuMortalRealm.pck`). v0.3.0 re-audited every displayed rule against **v0.16.1** and replaced most hardcoded numbers (artifact gates, refine pity, scarcity, talisman recasts, beast evasion, toxin, array falloff, stone cracks, stakes) with live reads from game content; the v0.15.10 notes below are kept as history.
 
 ---
 

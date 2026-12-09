@@ -16,17 +16,24 @@ public static class WorldSystemPreviewer
 {
     public static string BuildForgeTooltip(
         IContentCatalog content,
-        WorldCharacter? player,
+        ForgePreview preview,
         IReadOnlyList<(string ItemId, int Quantity)> placed,
-        string? classId,
-        int itemTier)
+        ForgeModelDefinition forge)
     {
-        var forge = content.CraftModel.ForgeRules;
-        int craftTier = player != null ? CraftingService.CraftTier(player, "炼器") : 1;
-        int aptitude = player != null ? player.Profile.CraftAptitudes.GetValueOrDefault("炼器") : 0;
+        var lb = new PreviewText.LedgerBuilder(14);
+        lb.Group(PreviewText.L("炼器成色分布（未计匠心精通升档）", "Forge Roll Breakdown (before Craft mastery promotion)"));
+        int wondersShort = ForgeRules.WondersShort(forge, preview.ClassId, placed, content.Items);
+        if (wondersShort > 0)
+        {
+            lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("奇物门槛", "Wonder Gate"),
+                PreviewText.L($"还差 {wondersShort} 件本品奇物", $"Missing {wondersShort} Wonder(s)"));
+        }
+        if (!preview.CanStart || preview.Score is not ForgeScore score)
+        {
+            return wondersShort > 0 ? lb.Build() : "";
+        }
 
-        ForgeScore score = ForgeRules.Score(placed, itemTier, craftTier, aptitude, content.Items, forge, classId);
-        int half = Math.Max(1, forge.RandomSpan);
+        int half = forge.RandomSpan;
         int totalRolls = half * 2 + 1;
         var counts = new Dictionary<int, int>();
         for (int d = -half; d <= half; d++)
@@ -35,8 +42,6 @@ public static class WorldSystemPreviewer
             counts[q] = counts.GetValueOrDefault(q) + 1;
         }
 
-        var lb = new PreviewText.LedgerBuilder(14);
-        lb.Group(PreviewText.L("炼器成色分布", "Forge Roll Breakdown"));
         lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("当前总分", "Forge Score"),
             $"{score.Total} (±{half}: {score.Total - half}～{score.Total + half})");
 
@@ -50,34 +55,31 @@ public static class WorldSystemPreviewer
                 name, $"{pct:0.#}%");
         }
 
-        int wondersShort = ForgeRules.WondersShort(forge, classId, placed, content.Items);
-        if (wondersShort > 0)
-        {
-            lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("奇物门槛", "Wonder Gate"),
-                PreviewText.L($"还差 {wondersShort} 件本品奇物", $"Missing {wondersShort} Wonder(s)"));
-        }
-
         return lb.Build();
     }
 
-    public static string BuildRefineTooltip(GearRefinePreview preview, ItemStack? stack)
+    public static string BuildRefineTooltip(GearRefinePreview preview, GearRefineRequest request, GearRefineDefinition rules)
     {
+        // The service computes a chance before checking whether the operation is allowed.
+        if (!preview.CanStart) return "";
+
         var lb = new PreviewText.LedgerBuilder(12);
         lb.Group(PreviewText.L("重炼机制明细", "Refine Mechanics"));
-        lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("总成功率", "Success Rate"),
-            $"{preview.ChancePct}% (" + PreviewText.L($"基础 {preview.BasePct}% + 失败保底 +{preview.Failures * 10}%",
-                $"Base {preview.BasePct}% + Pity +{preview.Failures * 10}%") + ")");
+        int pity = Math.Clamp(preview.BasePct + Math.Max(0, preview.Failures) * rules.FailureBonusPct, 0, 100) - preview.BasePct;
+        string chance = request.Kind is GearRefineKind.QualityUp or GearRefineKind.TierUp
+            ? PreviewText.L($"{preview.ChancePct}%（基础 {preview.BasePct}% + 失败保底 {pity}%，封顶 100%）",
+                $"{preview.ChancePct}% (base {preview.BasePct}% + pity {pity}%, capped at 100%)")
+            : $"{preview.ChancePct}%";
+        lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("总成功率", "Success Rate"), chance);
 
-        if (preview.WonderOptional && preview.NeedsWonder == false)
+        if (request.Kind == GearRefineKind.TierUp && request.WonderItemId.Length == 0)
         {
-            lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("升品保底提示", "Tier-Up Quality Warning"),
-                PreviewText.L("升品若不投奇物，成功时装备品质会跌落", "Tier-Up without optional Wonder drops item quality"));
-        }
-
-        if (stack != null && NatalArtifactRules.IsNatal(stack))
-        {
-            lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("本命重炼", "Natal Refine"),
-                PreviewText.L("跨品重炼且无奇物保品时，本命品质会重置", "Tier-up without Wonder resets Natal quality"));
+            bool drops = preview.Quality > 1;
+            lb.Row(drops ? TooltipLedger.Tone.Loss : TooltipLedger.Tone.Plain,
+                PreviewText.L("无奇物升品", "Tier-Up Without a Wonder"), drops
+                    ? PreviewText.L($"成功后品质降一档（{preview.Quality} → {preview.Quality - 1}）",
+                        $"On success, quality drops one step ({preview.Quality} → {preview.Quality - 1})")
+                    : PreviewText.L("成功后品质保持不变", "On success, quality stays the same"));
         }
 
         return lb.Build();
@@ -108,9 +110,16 @@ public static class WorldSystemPreviewer
                 if (price > 0)
                 {
                     lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("当前挂牌价", "Current Price"),
-                        PreviewText.L($"{price} 灵石（含库存供需 ±30% 浮动）", $"{price} Stones (incl. ±30% scarcity)"));
+                        PreviewText.L($"{price} 灵石", $"{price} Stones"));
                 }
             }
+        }
+
+        int scarcity = Math.Max(0, content.EconomyModel.LocalScarcityMarkupPct);
+        if (scarcity > 0)
+        {
+            lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("库存供需", "Stock Scarcity"),
+                PreviewText.L($"适用时，库存可使价格浮动最多 ±{scarcity}%", $"Where applicable, stock can shift prices by up to ±{scarcity}%"));
         }
 
         lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("未鉴定出售", "Unappraised Sell"),
@@ -149,11 +158,14 @@ public static class WorldSystemPreviewer
         var lb = new PreviewText.LedgerBuilder(10);
         lb.Group(PreviewText.L("赌石机制（不透底细）", "Stone Gambling Rules"));
         lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("灵识探石", "Spirit Probe"),
-            PreviewText.L("探石准度受自身念力与灵识门槛影响；未开石前不透出内含物",
-                "Probe accuracy scales with Mind Power; hidden contents remain veiled"));
+            PreviewText.L("灵识精度与强度均达门槛，则必能探出有无珍稀料，但不知种类或价值",
+                "Meeting both Spirit Sense precision and strength thresholds reveals whether rare material is present, not its identity or value"));
+        string risk = def != null
+            ? PreviewText.L($"非开张石料生成时有 {def.CrackChancePercent}% 概率判裂。", $"Non-opening stones roll a {def.CrackChancePercent}% crack chance at generation. ")
+            : PreviewText.L("石料生成时即判定是否有裂。", "Cracks are rolled at stone generation. ");
         lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("粗切风险", "Rough Cut Risk"),
-            PreviewText.L("粗切有 30% 概率损耗稀世灵材，高品石料慎用",
-                "Rough Cut has a 30% chance to destroy rare contents"));
+            risk + PreviewText.L("粗切不再掷骰；若预定有受损料，则换成普通料。",
+                "Rough cutting downgrades the preselected piece, if any, to common material; it does not roll again."));
         return lb.Build();
     }
 
@@ -164,8 +176,8 @@ public static class WorldSystemPreviewer
         lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("试药状态", "Trial Status"),
             PreviewText.T(pill.Name));
         lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("半剂试药", "Half-Dose Safety"),
-            PreviewText.L("半剂可减免大部重伤与心境折损，但药效/进度同步减半",
-                "Half-dose protects against severe injury & mood loss, at half potency"));
+            PreviewText.L("半剂药效减半；中毒时基础心境惩罚减半，实际损失可能为零。重毒仍会造成轻伤而非重伤。",
+                "Half-dose halves potency and the base mood penalty from poison; actual mood loss can be zero. Heavy poison still causes a light wound instead of a severe one."));
         lb.Tail(PreviewText.L("未检视前不剧透药丸真实结果。", "Uninspected pill outcomes remain veiled."));
         return lb.Build();
     }
@@ -187,17 +199,30 @@ public static class WorldSystemPreviewer
         }
         else
         {
-            int targetRank = player != null ? content.CultivationModel.RealmRankOf(player.Realm) : 0;
+            CultivationModelDefinition cultivation = content.CultivationModel;
+            RealmDefinition? target = player != null ? cultivation.NextRealm(player.Realm) : null;
             foreach (DeployedArrayState arr in here.Take(4))
             {
+                ArrayModelDefinition model = content.ArrayModel;
+                ArrayModeDefinition? definition = model.ModeOf(arr.Mode);
                 bool weak = ArrayService.IsWeakened(arr, content.ArrayModel);
                 string status = weak
-                    ? PreviewText.L("灵石不足（效用降至50%）", "Low energy (50% effect)")
+                    ? PreviewText.L("灵石不足", "Low energy")
                     : PreviewText.L("正常运转", "Active");
-                int tierDiff = Math.Max(0, targetRank - arr.Tier);
-                if (tierDiff > 0)
+                if (definition != null)
                 {
-                    status += PreviewText.L($" · 跨阶衰减 -{tierDiff * 30}%", $" · Tier falloff -{tierDiff * 30}%");
+                    if (weak)
+                    {
+                        int pct = Math.Clamp(definition.WeakenedEffectPct, 0, 100);
+                        status += PreviewText.L($"（受影响效果保留 {pct}%）", $" ({pct}% of affected effects retained)");
+                    }
+                    ArrayModeDefinition shelter = definition.AtTier(model.TierOf(arr)).AtQuality(model.QualityFactorOf(definition, arr.Quality));
+                    if (target != null && shelter.PendingNote == null && shelter.ShelterTier > 0 && shelter.TribulationEnergyPerStrike > 0)
+                    {
+                        int reduction = shelter.ShelterReductionFor(cultivation.RealmRankOf(target.Id));
+                        status += PreviewText.L($" · 假设此阵可用且灵石充足，冲击{PreviewText.T(target.Id)}时雷劫基础减伤 {reduction}%",
+                            $" · If this array is available to you and fully powered, base lightning mitigation is {reduction}% when advancing to {PreviewText.T(target.Id)}");
+                    }
                 }
                 lb.Row(weak ? TooltipLedger.Tone.Loss : TooltipLedger.Tone.Gain,
                     PreviewText.T(arr.Mode), status);
@@ -207,15 +232,18 @@ public static class WorldSystemPreviewer
         return lb.Build();
     }
 
-    public static string BuildBeastTribulationTooltip(BeastTribulationView trial)
+    public static string BuildBeastTribulationTooltip(BeastTribulationView trial, CultivationModelDefinition model)
     {
         var lb = new PreviewText.LedgerBuilder(10);
         lb.Group(PreviewText.L("灵兽渡劫风险", "Beast Tribulation Risks"));
-        lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("渡劫目标", "Target"),
+        lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("初次破境判定", "Initial Breakthrough Roll"),
             $"{PreviewText.T(trial.Target)} ({trial.Chance}%)");
-        lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("丹药上限警告", "2-Pill Lethal Cap"),
-            PreviewText.L("灵兽丹毒阈极严，同场/连服 2 颗渡劫丹极易触发毒发毙命",
-                "Feeding 2+ tribulation pills triggers lethal toxin overload"));
+        lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("后续雷劫", "Lightning Afterward"),
+            PreviewText.L("通过初次判定后仍须扛过雷击；气血归零则身陨。",
+                "Passing the initial roll is not enough: the beast must survive the lightning strikes that follow."));
+        lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("劫中疗伤", "Healing During Tribulation"),
+            PreviewText.L($"气血降至 {model.Tribulation.AutoPillThresholdPct}% 或以下时，灵兽可在雷击前自动服用食槽内合适的疗伤丹，最多 {model.Tribulation.AutoPillLimit} 次。",
+                $"At or below {model.Tribulation.AutoPillThresholdPct}% HP, the beast can automatically use suitable healing pills from its trough before a strike, up to {model.Tribulation.AutoPillLimit} doses."));
         return lb.Build();
     }
 

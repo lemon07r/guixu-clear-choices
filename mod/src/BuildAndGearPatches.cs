@@ -128,7 +128,7 @@ internal static class BuildAndGearPatches
             if (swiftBtn != null)
             {
                 PatchUtil.SetTooltip(swiftBtn, PreviewText.T("遁速"),
-                    BuildAndGearPreviewer.BuildSwiftnessExtra(), append: true);
+                    BuildAndGearPreviewer.BuildSwiftnessExtra(ctx.Content.CombatModel), append: true);
             }
         }
         catch { }

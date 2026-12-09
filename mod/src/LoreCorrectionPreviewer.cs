@@ -1,24 +1,27 @@
 using System;
 using System.Linq;
+using Xgame.Application.Contracts;
 using Xgame.Domain.Content;
+using Xgame.Domain.World;
 
 namespace ClearChoices;
 
 public static class LoreCorrectionPreviewer
 {
-    public static string GetPuppetCorrection(string? topicId, CultivationModelDefinition model)
+    public static string GetPuppetCorrection(string? topicId, IContentCatalog content)
     {
-        if (string.IsNullOrEmpty(topicId))
+        if (string.IsNullOrEmpty(topicId) || !content.Learning.Topics.Any(t => t.Id == topicId))
         {
             return string.Empty;
         }
 
+        CultivationModelDefinition model = content.CultivationModel;
         switch (topicId)
         {
             case "learning.p_realm_lotus":
                 return PreviewText.L(
-                    "[明示勘误 · v0.15.10] 实际代码（RealmCoreRules.QiOptions）允许任何有灵根者在炼气各层自由选择「气 / 体 / 神」，体/神 0 层亦可直接选定（无前置层数限制）。",
-                    "[Clear Choices · v0.15.10] Actual rule (RealmCoreRules.QiOptions): any rooted character can pick Qi/Body/Spirit freely at every Qi Refining layer, even with 0 Body/Spirit layers.");
+                    "[明示勘误] 有灵根者在炼气各层可自由选择「气 / 体 / 神」，体/神 0 层亦可选定（无前置层数限制）。",
+                    "[Clear Choices] Rooted characters may pick Qi/Body/Spirit at each Qi Refining layer, even with 0 Body/Spirit layers.");
 
             case "learning.p_form_tier":
             case "learning.p_breakthrough_slots":
@@ -28,22 +31,28 @@ public static class LoreCorrectionPreviewer
                         .Select(t => $"{PreviewText.T(t.Name)} ≥{t.MinScore}"))
                     : "下 ≥0 / 中 ≥5 / 上 ≥9 / 顶 ≥15";
                 return PreviewText.L(
-                    $"[明示勘误 · v0.15.10] 当前版本突破成色改按七大项「根基分」定档（{tiers}），并非单纯按投料件数；案上天材地宝只在特定件数门槛加分（其余件数无额外加分）。",
-                    $"[Clear Choices · v0.15.10] Breakthrough quality uses the 7-group Root Score ({tiers}), not raw treasure count; treasures only score at discrete step breakpoints.");
+                    $"[明示勘误] 突破成色按七大项「根基分」定档（{tiers}），并非单纯按投料件数；案上天材地宝只在特定件数门槛加分。",
+                    $"[Clear Choices] Breakthrough quality uses the 7-group Root Score ({tiers}), not raw treasure count; treasures only score at discrete breakpoints.");
             }
 
             case "learning.p_realm_attr_gap":
             {
-                double trackShare = model.StatShares.TrackBarShares;
+                StatSharesDefinition shares = model.StatShares;
                 return PreviewText.L(
-                    $"[明示勘误 · v0.15.10] 实际配置中炼体/炼神每圆满一大境给 {trackShare:0.#} 份属性（非 1 份），并额外固定加 20 点御伐/御法；炼气境亦计入凡俗基础份额。",
-                    $"[Clear Choices · v0.15.10] Body/Spirit tracks actually grant {trackShare:0.#} stat shares per realm (not 1) plus +20 Body/Spell Defense; Qi Refining includes Mortal base shares.");
+                    $"[明示勘误] 炼体/炼神每圆满一大境给 {shares.TrackBarShares:0.##} 份属性，另加 {shares.TrackBarDefense:0.##} 点御伐/御法；炼气境亦计入凡俗基础份额。自筑基起，每次入境另有 {shares.EntryShares:0.##} 份属性。",
+                    $"[Clear Choices] Body/Spirit tracks grant {shares.TrackBarShares:0.##} stat shares per completed realm plus {shares.TrackBarDefense:0.##} Body/Spell Defense. Qi Refining includes Mortal base shares. From Foundation onward, each new realm also grants {shares.EntryShares:0.##} shares on entry.");
             }
 
             case "learning.p_attributes":
+            {
+                int gate2 = CombatLoadoutRules.SpiritGateOf(model, "筑基");
+                int gate3 = CombatLoadoutRules.SpiritGateOf(model, "金丹");
                 return PreviewText.L(
-                    "[明示补充 · v0.15.10] 遁速不仅影响移速与赶路，还决定战斗闪避率（己方遁速 − 对方遁速，封顶 60%，妖兽自带隐藏 +10% + 25%/境）与撤离速度；念力>42/>176解锁第2/3法宝格，驱动符箓重铸（25/100/400/1600/6400）并决定领域碰撞胜负。",
-                    "[Clear Choices · v0.15.10] Swiftness also drives Combat Evasion (Clamp(def − atk, 0, 60)%; beasts have hidden +10% + 25%/realm) & Flee speed; Mind Power >42/>176 unlocks Artifact Slots 2/3, fuels Talisman recasts, and wins Domain clashes.");
+                    $"[明示补充] 遁速影响移速、赶路、闪避与撤离；可控念力 >{gate2} 解锁第2法宝格，>{gate3} 解锁第3格。念力更高的一方压制对手的领域。\n",
+                    $"[Clear Choices] Swiftness affects movement, travel, evasion and fleeing. Control Capacity >{gate2} unlocks Artifact Slot 2; >{gate3} unlocks Slot 3. Higher Mind Power wins domain clashes.\n")
+                    + CombatPreviewer.BeastEvasionText(content.CombatModel)
+                    + BuildAndGearPreviewer.TalismanRecastExtra(content.CombatModel);
+            }
 
             default:
                 return string.Empty;
@@ -63,11 +72,9 @@ public static class LoreCorrectionPreviewer
                 $"Breakthrough quality determined by 7-group Root Score ({tiers}); higher tiers improve Insight, Lifespan, realm stats, and next-realm carryover.");
         }
 
-        if (word == "丹毒")
+        if (word == "丹毒" && model?.InjuryModel is { ToxinEnabled: true } injury)
         {
-            return currentGloss + PreviewText.L(
-                " 阈值：达上限50%重度减益，100%毒发重伤；上限 200+10×炼体层，每月自然消退 16+10×炼神境。",
-                " Thresholds: 50% Severe penalty, 100% Fatal injury; cap 200+10×Body layers, monthly decay 16+10×Spirit realms.");
+            return currentGloss + " " + BuildAndGearPreviewer.ToxinRuleText(injury);
         }
 
         return currentGloss;
