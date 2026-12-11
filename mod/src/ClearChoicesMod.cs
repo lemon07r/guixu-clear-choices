@@ -135,6 +135,11 @@ public static class ClearChoicesMod
         try
         {
             var hk = GetActiveHotkey();
+            if (!hk.Ctrl && !hk.Alt && __instance.GetViewport()?.GuiGetFocusOwner() is LineEdit or TextEdit)
+            {
+                _hotkeyHeld = false;
+                return;
+            }
             bool ctrlOrMeta = Input.IsKeyPressed(Key.Ctrl) || Input.IsKeyPressed(Key.Meta);
             bool shift = Input.IsKeyPressed(Key.Shift);
             bool alt = Input.IsKeyPressed(Key.Alt);

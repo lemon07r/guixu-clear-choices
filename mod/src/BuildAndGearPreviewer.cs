@@ -255,6 +255,30 @@ public static class BuildAndGearPreviewer
             }
         }
 
+        if (PuppetCombatRules.IsCore(def.Id, content.CombatModel))
+        {
+            var combat = content.CombatModel;
+            string kitNote = player != null
+                ? PreviewText.L($"；当前可携战傀上限 {PuppetCombatRules.KitLimit(player)} 具", $"; current kit cap {PuppetCombatRules.KitLimit(player)}")
+                : "";
+            lines.Add(PreviewText.L(
+                $"· 战傀核折算：入战杀伐/道法 ×{combat.PuppetDamageScale:0.##}、气血 ×{combat.PuppetVitalityScale:0.##}、击退 ×{combat.PuppetPushScale:0.##}；境界受傀儡核品阶与自身境界双重封顶{kitNote}。",
+                $"· Puppet Core Scaling: combat Attack/Dao ×{combat.PuppetDamageScale:0.##}, HP ×{combat.PuppetVitalityScale:0.##}, Knockback ×{combat.PuppetPushScale:0.##}; realm capped by both core tier and owner realm{kitNote}."));
+        }
+
+        if (def.Deployable is { DeploymentKind: "array" } deployable)
+        {
+            ArrayModeDefinition? mode = content.ArrayModel.ModeOf(deployable.FacilityTags.FirstOrDefault() ?? "");
+            if (mode != null && mode.BattleAllyEffects.Concat(mode.BattleFoeEffects)
+                .Select(content.Effects.Find)
+                .Any(e => e != null && string.Equals(e.Kind, "combat_leech", StringComparison.Ordinal)))
+            {
+                lines.Add(PreviewText.L(
+                    "· 阵法特例：打中回血（吸血）效果不吃阵盘品质倍率，仅按境界与阵盘品阶系数结算。",
+                    "· Array Exception: on-hit leech ignores plate quality and scales only by realm/tier factor."));
+            }
+        }
+
         if (!shopGood && ItemInstanceAppraisal.IsVeiled(stack))
         {
             lines.Add(PreviewText.L(
@@ -267,12 +291,12 @@ public static class BuildAndGearPreviewer
             var model = content.CultivationModel;
             int cap = PillToxinRules.ThresholdOf(player, model);
             int room = PillPoolRules.RoomOf(player, model);
-            int severe = PillToxinRules.StageFloor(player, model, ToxinStage.Grave);
+            int deep = PillToxinRules.StageFloor(player, model, ToxinStage.Deep);
             int dissolve = model.InjuryModel.ToxinDissolvePerDay;
             int cultivating = CultivatingDissolve(model.InjuryModel);
             lines.Add(PreviewText.L(
-                $"· 药力池余量：{room} / {cap}（重度减益线 {severe}；常日化 {dissolve}/日，修炼时 {cultivating}/日）",
-                $"· Pill Pool room: {room} / {cap} (severe threshold {severe}; dissolves {dissolve}/day normally, {cultivating}/day while cultivating)"));
+                $"· 药力池余量：{room} / {cap}（渐深线 {deep}；常日化 {dissolve}/日，修炼时 {cultivating}/日）",
+                $"· Pill Pool room: {room} / {cap} (deep threshold {deep}; dissolves {dissolve}/day normally, {cultivating}/day while cultivating)"));
         }
 
         return string.Join("\n", lines.Where(l => !string.IsNullOrEmpty(l)));
@@ -303,25 +327,26 @@ public static class BuildAndGearPreviewer
         CultivationModelDefinition model)
     {
         int cap = PillToxinRules.ThresholdOf(player, model);
-        int severe = PillToxinRules.StageFloor(player, model, ToxinStage.Grave);
-        int fatal = PillToxinRules.StageFloor(player, model, ToxinStage.Fatal);
+        int deep = PillToxinRules.StageFloor(player, model, ToxinStage.Deep);
+        int ill = PillToxinRules.StageFloor(player, model, ToxinStage.Ill);
         int decay = PillToxinRules.BodyDecayOf(player, model);
         InjuryModelDefinition injury = model.InjuryModel;
         int dissolve = injury.ToxinDissolvePerDay;
         int pending = PillPoolRules.PendingOf(player);
         int room = PillPoolRules.RoomOf(player, model);
+        int capPenalty = injury.ToxinStageSpec(ToxinStage.Ill).CapPenaltyPct;
 
         string toxinTip = PreviewText.L(
-            $"当前丹毒上限 {cap}；≥{severe} 重度减益，≥{fatal} 毒发危伤。每月自然消退 {decay}。\n",
-            $"Current toxin cap {cap}; severe at ≥{severe}, critical injury at ≥{fatal}. Natural monthly decay: {decay}.\n") + ToxinRuleText(injury);
+            $"当前丹毒上限 {cap}；≥{deep} 渐深（入战减益），满 {ill} 成疾（三项上限 {capPenalty}%）。每月自然消退 {decay}。\n",
+            $"Current toxin cap {cap}; ≥{deep} Deep (combat debuff), at {ill} Ill (caps {capPenalty}%). Natural monthly decay: {decay}.\n") + ToxinRuleText(injury);
 
         string pendingTip = PreviewText.L(
             $"待化药力：{pending} 点\n常日化药：{dissolve}/日｜修炼化药：{CultivatingDissolve(injury)}/日",
             $"Pending pill pool: {pending} pts\nDissolve rate: {dissolve}/day normally | {CultivatingDissolve(injury)}/day while cultivating");
 
         string roomTip = PreviewText.L(
-            $"已占用（丹毒＋待化）：{PillPoolRules.UsedOf(player)} / {cap}\n剩余可服上限：{room} 点",
-            $"Used (Toxin + Pending): {PillPoolRules.UsedOf(player)} / {cap}\nRemaining safe capacity: {room} pts");
+            $"已占用（丹毒＋待化）：{PillPoolRules.UsedOf(player)} / {cap}\n剩余可装入：{room} 点（稳妥自动停在 <{deep}，满蓄自动可至 {cap}）",
+            $"Used (Toxin + Pending): {PillPoolRules.UsedOf(player)} / {cap}\nRemaining capacity: {room} pts (Safe auto stops below {deep}; Full auto fills up to {cap})");
 
         return (toxinTip, pendingTip, roomTip);
     }
@@ -331,10 +356,11 @@ public static class BuildAndGearPreviewer
 
     internal static string ToxinRuleText(InjuryModelDefinition injury)
     {
-        int severe = injury.ToxinStageSpec(ToxinStage.Grave).AtThresholdPct;
-        int critical = injury.ToxinStageSpec(ToxinStage.Fatal).AtThresholdPct;
+        int deep = injury.ToxinStageSpec(ToxinStage.Deep).AtThresholdPct;
+        int ill = injury.ToxinStageSpec(ToxinStage.Ill).AtThresholdPct;
+        int capPenalty = injury.ToxinStageSpec(ToxinStage.Ill).CapPenaltyPct;
         return PreviewText.L(
-            $"上限 {injury.ToxinThresholdBase}+{injury.ToxinThresholdPerBodyLayer}×炼体已修层；达上限 {severe}% 重度减益，{critical}% 毒发危伤；每月自然消退 {injury.ToxinBodyDecayOf(0)}+{injury.ToxinDecayPerSpiritRealm}×炼神圆满境。",
-            $"Cap: {injury.ToxinThresholdBase}+{injury.ToxinThresholdPerBodyLayer}×Body layers; severe penalty at {severe}% of cap, critical injury at {critical}%; natural monthly decay: {injury.ToxinBodyDecayOf(0)}+{injury.ToxinDecayPerSpiritRealm}×completed Spirit realms.");
+            $"上限 {injury.ToxinThresholdBase}+{injury.ToxinThresholdPerBodyLayer}×炼体已修层（药池封顶不超过上限）；≥{deep}% 渐深，{ill}% 成疾（气血/灵力/念力上限 {capPenalty}%）；每月自然消退 {injury.ToxinBodyDecayOf(0)}+{injury.ToxinDecayPerSpiritRealm}×炼神圆满境。",
+            $"Cap: {injury.ToxinThresholdBase}+{injury.ToxinThresholdPerBodyLayer}×Body layers (pool never exceeds cap); ≥{deep}% Deep, {ill}% Ill (HP/Focus/Mind caps {capPenalty}%); natural monthly decay: {injury.ToxinBodyDecayOf(0)}+{injury.ToxinDecayPerSpiritRealm}×completed Spirit realms.");
     }
 }

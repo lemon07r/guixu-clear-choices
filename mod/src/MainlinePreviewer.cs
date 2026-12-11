@@ -196,6 +196,7 @@ public static class MainlinePreviewer
         string optionId)
     {
         var prevSink = CashLedger.Sink;
+        var prevBalanceSink = BalanceProbe.Sink;
         var prevFacade = MainlineService.FacadeObserved;
         var prevMissingScene = MainlineService.MissingSceneObserved;
         var prevQiyuFault = MainlineService.QiyuHookFaulted;
@@ -204,6 +205,7 @@ public static class MainlinePreviewer
         try
         {
             CashLedger.Sink = null;
+            BalanceProbe.Sink = null;
             MainlineService.FacadeObserved = null;
             MainlineService.MissingSceneObserved = null;
             MainlineService.QiyuHookFaulted = null;
@@ -224,6 +226,7 @@ public static class MainlinePreviewer
         finally
         {
             CashLedger.Sink = prevSink;
+            BalanceProbe.Sink = prevBalanceSink;
             MainlineService.FacadeObserved = prevFacade;
             MainlineService.MissingSceneObserved = prevMissingScene;
             MainlineService.QiyuHookFaulted = prevQiyuFault;

@@ -202,7 +202,7 @@ internal static class ProgressionPatches
     private static void AfterRealmBuildCore(RealmPanel __instance, WorldCharacter player, CultivationModelDefinition model, RealmDefinition selected, bool viewingCurrent, bool passed)
     {
         if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowProgressionPreviews) return;
-        if (PreviewText.DisableGodotIcalls || !passed || RealmCoreRef == null || RealmOpaqueRef == null || RealmReadOnlyRef == null || RealmDetailRef == null) return;
+        if (PreviewText.DisableGodotIcalls || (!passed && !viewingCurrent) || RealmCoreRef == null || RealmOpaqueRef == null || RealmReadOnlyRef == null || RealmDetailRef == null) return;
         try
         {
             if (RealmOpaqueRef(__instance) || (RealmReadOnlyRef(__instance) && !RealmDetailRef(__instance))) return;

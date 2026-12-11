@@ -1,31 +1,31 @@
 Non-cheating mechanical transparency and outcome previews directly inside Guixu's native tooltips and UI—with zero game-state or RNG mutation.
-[h2]Features (v0.3.0)[/h2]
+[h2]Features (v0.3.1)[/h2]
 [list]
 [*][b]Choice Outcome Previews:[/b] exact Spirit Stones, items (realm scaling & pack-full warnings), HP/mood/days/karma/lifespan, relationship ripples, uncertain situation branch odds (respecting Spirit Sense), skill contest %, beast escape odds, door/visitor outcomes, and side-effect-isolated dry-runs for mainline, side-story, Rootless mode, and recollection.
 [*][b]Progression & Breakthrough Transparency:[/b] live Foundation mark projection and reachability, Foundation stat gains computed by the game's own rules (including the 2-share realm entry from 0.16.1), an in-game [b]7x4 Foundation Platform Comparison[/b] guide, Golden Core / Nascent Soul / Primordial Spirit rules (including accurate [i]hunyuan[/i] and multi-trait halving, [i]clan[/i] stroke scaling, and all 7 Insight conditions), plus complete Breakthrough Prep modifiers ([i]CoreForm[/i], [i]Fortune[/i], [i]Difficulty[/i], [i]Soul[/i]), wasted-treasure warnings, and the Core-to-Nascent min-2 trap.
 [*][b]Nested Keyword Hover Tooltips:[/b] hover item/keyword links inside native tooltips for an instant compact preview card without clicking away; respects Codex discovery fog by default.
 [*][b]Knowledge Puppet & Term Corrections:[/b] clarifies outdated or inaccurate vanilla Knowledge Puppet answers and term descriptions without changing underlying gameplay.
-[*][b]Build, Gear, Roots & Pill Pool:[/b] live affix stacking behavior, irreversible +0.5x spiritual root demand warnings, live artifact Slot 2/3 Control Capacity gates, untiered gear stat scaling, Swiftness evasion / Status Resist caps, and Pill Pool / Toxin decay & threshold formulas.
-[*][b]Combat, Crafting, Economy, Social & World Mechanics:[/b] pre-battle stakes/multipliers/capture rules (incl. no buff for early-Qi solo beasts), skill scaling ([i]Might[/i] vs [i]Dao[/i]), flat-damage rules & live Mana cost with discounts (90% cap), puppet summon cap; Forge odds for the live tray, GearRefine pity for the selected operation, Shop/Auction/Gift/Organization rules, Stone Gambling Sense/cut warnings, Medicine Trial odds, Array energy falloff, and Beast Tribulation healing rules.
+[*][b]Build, Gear, Roots & Pill Pool:[/b] live affix stacking behavior, irreversible +0.5x spiritual root demand warnings, live artifact Slot 2/3 Control Capacity gates, untiered gear stat scaling, puppet core combat multipliers, battle array [i]combat_leech[/i] quality-scaling exception, Swiftness evasion / Status Resist caps, and live Pill Pool / Toxin decay & Deep/Ill threshold formulas.
+[*][b]Combat, Crafting, Economy, Social & World Mechanics:[/b] pre-battle stakes/multipliers/capture/puppet-scaling rules (incl. no buff for early-Qi solo beasts), skill scaling ([i]Might[/i] vs [i]Dao[/i]), flat-damage rules & live Mana cost with discounts (90% cap), puppet summon cap; Forge odds for the live tray, GearRefine pity for the selected operation, Shop/Auction/Gift/Organization rules, Stone Gambling Sense/cut warnings, Medicine Trial odds, Array energy falloff, and Beast Tribulation healing rules.
 [*][b]Zero Mutation:[/b] never alters world state, never advances RNG, and suppresses ledger/diagnostic callbacks during previews.
 [/list]
 [h2]Controls, Compatibility & Companion Mod[/h2]
 [list]
 [*][b]Settings & Bilingual (EN / ZH):[/b] follows game language automatically. Press [b]F7[/b] in-game (customizable via [b]hotkey[/b] in [i]config.json[/i]) to toggle 11 grouped options; fog-revealing options are [b]off by default[/b].
-[*][b]Compatibility:[/b] verified for game [b]v0.16.1[/b] (bugbeta branch). As a Harmony code mod, modded saves are stored separately and Steam achievements are disabled for modded runs.
+[*][b]Compatibility:[/b] verified for game [b]v0.16.3[/b] (bugbeta branch). As a Harmony code mod, modded saves are stored separately and Steam achievements are disabled for modded runs.
 [*][b]Companion Mod:[/b] check out [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3850344539]Smarter Auto Combat (+ Auto-Tame)[/url] — upgrades player-side auto-combat AI across all 14 schools with optional beast auto-taming.
 [*][b]Open Source (MIT):[/b] [url=https://github.com/lemon07r/guixu-clear-choices]GitHub — source code, headless verification bench & issues[/url]
 [/list]
 [hr][/hr]
 [h2]简体中文简介[/h2]
-在不修改任何游戏数值、不增强角色、不污染世界状态与随机数的前提下，于原生界面与悬停提示中提供全面透明的机制说明与后果预览（适配版本 [b]v0.16.1[/b]）。
+在不修改任何游戏数值、不增强角色、不污染世界状态与随机数的前提下，于原生界面与悬停提示中提供全面透明的机制说明与后果预览（适配版本 [b]v0.16.3[/b]）。
 [list]
 [*][b]选项后果预览：[/b]悬停路途事件、奇遇、妖兽遭遇、登门拜访、开局回忆与主支线剧情选项时，实时显示灵石、物品、气血、心境、天数、好感/结仇波及圈、局势分支概率与判定成功率；主支线采用只读沙盒推演，自动适配无根模式与后续更新。
 [*][b]境界与突破透明：[/b]筑基实时推演当前可达道台与剩余需求，内置 [b]7×4 筑基道台全表对比[/b]；完整展示金丹、元婴、化神规则（含混元/多脉减半、宗脉比例与七悟条件），并补全突破准备界面缺失的成色/气运/难度/神魂加成及废宝、最小两脉陷阱提示。
 [*][b]提示卡内关键词悬停预览：[/b]直接悬停提示卡内的物品链接即可弹出紧凑副卡预览，无需跳转百科；默认遵守图鉴识物迷雾。
 [*][b]知识傀儡与词条纠偏：[/b]在不改动原版逻辑的前提下，补充说明与游戏实际代码不一致的傀儡问答和词条文本。
-[*][b]构筑、装备、灵根与丹毒池：[/b]显示词缀实际叠加方式、后天补灵根永久 +0.5× 修炼需求警示、实时神识开槽门槛、品阶无关装备属性倍率、遁速闪避与抗性上限、丹毒容量与消解公式。
-[*][b]战斗、炼器、坊市与世界规则：[/b]战前显示赌注损失/单挑倍率（炼气前期独行兽不加强）/妖兽闪避/收服门槛；功法提示区分杀伐/道法与固伤不暴击、实时灵力消耗与减耗 90% 上限、傀儡召物上限；覆盖锻造重炼保底、拍卖说服、赌石神念与震坏风险、试药赔率、阵法衰減、灵兽渡劫与赠礼宗门规则。
+[*][b]构筑、装备、灵根与丹毒池：[/b]显示词缀实际叠加方式、后天补灵根永久 +0.5× 修炼需求警示、实时神识开槽门槛、品阶无关装备属性倍率、傀儡核战力折算与吸血阵法特例、遁速闪避与抗性上限、丹毒容量（渐深/成疾）与消解公式。
+[*][b]战斗、炼器、坊市与世界规则：[/b]战前显示赌注损失/单挑倍率（炼气前期独行兽不加强）/妖兽闪避/收服门槛/战傀入战折算；功法提示区分杀伐/道法与固伤不暴击、实时灵力消耗与减耗 90% 上限、傀儡召物上限；覆盖锻造重炼保底、拍卖说服、赌石神念与震坏风险、试药赔率、阵法衰減、灵兽渡劫与赠礼宗门规则。
 [*][b]设置与搭配模组：[/b]自动跟随游戏中英文，按 [b]F7[/b] 打开设置面板（支持在 [i]config.json[/i] 自定义 [b]hotkey[/b]；透视类开关默认关闭）。推荐搭配同作者模组 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3850344539]Smarter Auto Combat (+ Auto-Tame) / 智能自动战斗（含自动收服）[/url]。Harmony 代码模组存档独立保存且该存档无法解锁 Steam 成就。
 [*][b]开源地址（MIT）：[/b][url=https://github.com/lemon07r/guixu-clear-choices]GitHub 仓库、无头测试工具与源码[/url]
 [/list]

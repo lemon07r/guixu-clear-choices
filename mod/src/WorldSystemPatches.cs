@@ -142,10 +142,20 @@ internal static class WorldSystemPatches
         if (RoomContextRef == null) return;
         try
         {
-            Control? hub = FindByName(__instance, "RoomArrayHub") ?? __instance;
+            var arrayButtons = new List<Button>();
+            CollectButtonsByPrefix(__instance, "EstateArray_", arrayButtons);
+            if (arrayButtons.Count == 0) return;
+
             ScreenContext ctx = RoomContextRef(__instance);
             string tip = WorldSystemPreviewer.BuildArrayTooltip(ctx.Content, world.DeployedArrayList, site, world.PlayerCharacter);
-            PatchUtil.SetTooltip(hub, PreviewText.L("阵法明细", "Array Mechanics"), tip, append: true);
+            if (string.IsNullOrEmpty(tip)) return;
+            foreach (Button btn in arrayButtons)
+            {
+                if (GodotObject.IsInstanceValid(btn))
+                {
+                    PatchUtil.SetTooltip(btn, PreviewText.L("阵法明细", "Array Mechanics"), tip, append: true);
+                }
+            }
         }
         catch { }
     }
@@ -312,6 +322,18 @@ internal static class WorldSystemPatches
             }
         }
         catch { }
+    }
+
+    private static void CollectButtonsByPrefix(Node root, string prefix, List<Button> results)
+    {
+        if (root is Button b && b.Name.ToString().StartsWith(prefix, StringComparison.Ordinal))
+        {
+            results.Add(b);
+        }
+        foreach (Node child in root.GetChildren())
+        {
+            CollectButtonsByPrefix(child, prefix, results);
+        }
     }
 
     private static Control? FindByName(Node root, string name)

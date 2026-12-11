@@ -3,9 +3,9 @@
   "name": "明示抉择 — 机制透明与后果预览",
   "nameEn": "Clear Choices — Mechanical Transparency & Outcome Previews",
   "author": "lemon07r",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "不修改游戏数值与随机数，在原生界面与悬停提示中提供全面的机制透明与后果预览：覆盖路途事件、主支线与开局回忆只读推演；筑基 7×4 台阶对比与实时可达路线、金丹/元婴/化神规则与突破全加成；提示卡内物品关键词悬停预览；知识傀儡与词条说明纠偏；气运/灵根/神识门槛/丹毒池明细；战斗规则、锻造重炼、拍卖、赌石、试药、阵法、灵兽渡劫与社交规则。支持中英文，按 F7 打开设置（可在 config.json 自定义）。\n\nNon-cheating mechanical transparency and outcome previews directly inside native tooltips and screens—with zero state or RNG mutation. Covers road/encounter/story/recollection dry-run previews; live Foundation 7x4 comparison, Golden Core/Nascent Soul/Primordial Spirit rules, and full Breakthrough Prep chance modifiers; nested item/keyword hover previews; Knowledge Puppet & term accuracy corrections; fortune/root/Mind Power/pill-pool details; combat scaling/stakes/capture rules; and forge, refine, auction, stone gambling, medicine trial, array, beast tribulation, and social mechanics. Bilingual EN/ZH. Press F7 to configure (customizable in config.json).\n\nGitHub: https://github.com/lemon07r/guixu-clear-choices",
-  "gameVersion": "0.16.1",
+  "gameVersion": "0.16.3",
   "dependencies": [],
   "workshopId": "3852208722"
 }

@@ -56,6 +56,10 @@ internal static class ChoiceTooltipPatches
         PatchUtil.TryPatch(harmony,
             AccessTools.Method(typeof(InteractionPanel), "ShowDoor"),
             typeof(ChoiceTooltipPatches), postfix: nameof(AfterInteractionShowDoor));
+
+        PatchUtil.TryPatch(harmony,
+            AccessTools.Method(typeof(SwordGrowCards), "Compose"),
+            typeof(ChoiceTooltipPatches), postfix: nameof(AfterSwordGrowCompose));
     }
 
     private static void AfterEventPromptChoice(ScreenContext context, WorldSnapshot? world, PendingChoiceEvent choice, ref EventPrompt __result)
@@ -211,6 +215,54 @@ internal static class ChoiceTooltipPatches
         {
             Console.WriteLine("GUIXU_CLEAR_CHOICES_DOOR_ERR: " + ex.Message);
         }
+    }
+
+    private static void AfterSwordGrowCompose(SwordGrowCards __instance, MainlinePrompt prompt)
+    {
+        if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowMainlineDialogues)
+        {
+            return;
+        }
+        try
+        {
+            if (!LiveContext.TryGet(out ScreenContext? ctx, out WorldSnapshot? world, out _) || ctx == null || world == null)
+            {
+                return;
+            }
+            HBoxContainer? row = __instance.GetNodeOrNull<HBoxContainer>("SwordGrowFrame/VBoxContainer/SwordGrowRow")
+                ?? FindFirstChildByName<HBoxContainer>(__instance, "SwordGrowRow");
+            if (row == null || !GodotObject.IsInstanceValid(row)) return;
+
+            var cards = row.GetChildren().OfType<PanelContainer>()
+                .Where(c => c.Name == "SwordGrowCard" && GodotObject.IsInstanceValid(c))
+                .ToList();
+            var enabledOpts = prompt.Options.Where(o => o.Enabled).ToList();
+            for (int i = 0; i < Math.Min(cards.Count, enabledOpts.Count); i++)
+            {
+                PanelContainer card = cards[i];
+                MainlineOption opt = enabledOpts[i];
+                string preview = MainlinePreviewer.BuildPreview(world, ctx.Content, prompt, opt);
+                if (!string.IsNullOrEmpty(preview))
+                {
+                    PatchUtil.SetTooltip(card, PreviewText.T(opt.Label), preview, append: true);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("GUIXU_CLEAR_CHOICES_SWORD_GROW_ERR: " + ex.Message);
+        }
+    }
+
+    private static T? FindFirstChildByName<T>(Node root, string name) where T : Node
+    {
+        if (root is T match && root.Name == name) return match;
+        foreach (Node child in root.GetChildren())
+        {
+            T? found = FindFirstChildByName<T>(child, name);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     private static EventOption? MatchEventOption(

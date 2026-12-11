@@ -334,9 +334,11 @@ public static class ProgressionPreviewer
         double entry = RealmCoreRules.DanGrowth(core, model) * 100;
         double step = RealmCoreRules.DanGrowth(core with { RealmStage = 2 }, model) * 100 - entry;
         double peak = RealmCoreRules.DanGrowth(core with { RealmStage = model.Realm("金丹")!.EffectiveThreshold }, model) * 100;
+        int offerSize = RealmCoreRules.FoundationOfferSize;
+        int keptSize = RealmCoreRules.FoundationKeptSize;
         lb.Tail(PreviewText.L(
-            $"规则：筑基每台最多提供4类功法，先保留至多2个已有印记的领先流派，再按修习层数补足。结丹时生效 {entry:0.##}%，每转约增 {step:0.##} 个百分点，至 {peak:0.##}%。",
-            $"Rule: Each Foundation stage offers up to 4 classes, keeping up to 2 leaders from prior marks before filling by learned layer. Core traits start at {entry:0.##}% and gain about {step:0.##} percentage points per stage up to {peak:0.##}%."));
+            $"规则：筑基每台最多提供 {offerSize} 类功法，先保留至多 {keptSize} 个已选领先流派（不足则按修习层数补足），其余每台随机抽取。结丹时生效 {entry:0.##}%，每转约增 {step:0.##} 个百分点，至 {peak:0.##}%。",
+            $"Rule: Each Foundation stage offers up to {offerSize} classes, keeping up to {keptSize} leaders from prior marks (backfilling by learned layer if fewer) with the remaining slots drawn per stage. Core traits start at {entry:0.##}% and gain about {step:0.##} percentage points per stage up to {peak:0.##}%."));
         return lb.Build();
     }
 

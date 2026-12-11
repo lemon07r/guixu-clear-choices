@@ -111,6 +111,13 @@ public static class CombatPreviewer
                     $"Channel {hold:0.#}s when low HP to capture (best odds at 1 HP)"));
         }
 
+        if (view.Session?.PuppetUnits.Count > 0 || setup?.Summons?.Count > 0)
+        {
+            lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("战傀折算", "Puppet Scaling"),
+                PreviewText.L($"战傀入战杀伐/道法 ×{combat.PuppetDamageScale:0.##}，气血 ×{combat.PuppetVitalityScale:0.##}，击退 ×{combat.PuppetPushScale:0.##}",
+                    $"Combat puppets scale Attack/Dao ×{combat.PuppetDamageScale:0.##}, HP ×{combat.PuppetVitalityScale:0.##}, Knockback ×{combat.PuppetPushScale:0.##}"));
+        }
+
         if (world != null)
         {
             string? veiledNote = CheckVeiledNote(world, content, foes);

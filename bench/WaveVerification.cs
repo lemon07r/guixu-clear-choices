@@ -107,10 +107,12 @@ internal static class WaveVerification
         var player = world.PlayerCharacter;
         var view = RealmCoreService.View(world, player, catalog);
 
-        // Hunyuan Golden Core halving
+        // Hunyuan Golden Core halving + live Foundation offer/kept counts
         var fCard = new RealmStrokeCard("five", "混元", "", true, 0, 0, "混元功", 1, new[] { "metal" }, "混元金丹");
         string danTip = ProgressionPreviewer.BuildFoundationStrokeTooltip(view, fCard, catalog.MethodBooks, model);
         assert(danTip.Contains("混元") && danTip.Contains("2.5%"), $"Hunyuan should show halved 2.5% min CoreClassPct:\n{danTip}");
+        assert(danTip.Contains($"{RealmCoreRules.FoundationOfferSize} 类") && danTip.Contains($"{RealmCoreRules.FoundationKeptSize} 个"),
+            $"Foundation stroke tooltip should mention live offer ({RealmCoreRules.FoundationOfferSize}) and kept ({RealmCoreRules.FoundationKeptSize}) counts:\n{danTip}");
 
         // Spirit stroke tooltip (clan vs heir vs insight)
         var clanCard = new RealmStrokeCard("clan", "散给族人", "荫及同郡族人同门", true, 0, 0, "", 0, null, "");
@@ -179,8 +181,43 @@ internal static class WaveVerification
 
         // Pill pool & toxin
         var (toxinTip, pendingTip, roomTip) = BuildAndGearPreviewer.BuildPillPoolTooltips(player, model);
-        assert(toxinTip.Contains(model.InjuryModel.ToxinThresholdBase.ToString()) && pendingTip.Contains(model.InjuryModel.ToxinDissolvePerDay.ToString()) && roomTip.Contains(PillToxinRules.ThresholdOf(player, model).ToString()),
-            $"PillPool tooltips missing live formulas:\n{toxinTip}\n{pendingTip}\n{roomTip}");
+        int deepPct = model.InjuryModel.ToxinStageSpec(ToxinStage.Deep).AtThresholdPct;
+        int illPct = model.InjuryModel.ToxinStageSpec(ToxinStage.Ill).AtThresholdPct;
+        int gravePct = model.InjuryModel.ToxinStageSpec(ToxinStage.Grave).AtThresholdPct;
+        int fatalPct = model.InjuryModel.ToxinStageSpec(ToxinStage.Fatal).AtThresholdPct;
+        assert(toxinTip.Contains(model.InjuryModel.ToxinThresholdBase.ToString())
+               && toxinTip.Contains($"{deepPct}%")
+               && toxinTip.Contains($"{illPct}%")
+               && !toxinTip.Contains($"{gravePct}%")
+               && !toxinTip.Contains($"{fatalPct}%")
+               && pendingTip.Contains(model.InjuryModel.ToxinDissolvePerDay.ToString())
+               && roomTip.Contains(PillToxinRules.ThresholdOf(player, model).ToString()),
+            $"PillPool tooltips missing live Deep/Ill rules or still showing unreachable Grave/Fatal:\n{toxinTip}\n{pendingTip}\n{roomTip}");
+
+        // Puppet core scaling in BuildItemDeepDetails
+        string? puppetCoreId = catalog.CombatModel.PuppetCores.FirstOrDefault();
+        ItemDefinition? puppetCoreDef = puppetCoreId != null ? catalog.Items.Find(puppetCoreId) : null;
+        if (puppetCoreDef != null)
+        {
+            string coreDetails = BuildAndGearPreviewer.BuildItemDeepDetails(catalog, world, puppetCoreDef, new ItemStack(puppetCoreDef.Id, 1), shopGood: false);
+            assert(coreDetails.Contains($"×{catalog.CombatModel.PuppetDamageScale:0.##}")
+                   && coreDetails.Contains($"×{catalog.CombatModel.PuppetVitalityScale:0.##}")
+                   && coreDetails.Contains($"×{catalog.CombatModel.PuppetPushScale:0.##}"),
+                $"Puppet core details missing live combat scaling:\n{coreDetails}");
+        }
+
+        // Battle array combat_leech quality-scaling exception in BuildItemDeepDetails
+        ItemDefinition? leechArrayDef = catalog.Items.All.FirstOrDefault(i =>
+            i.Deployable is { DeploymentKind: "array" } d &&
+            catalog.ArrayModel.ModeOf(d.FacilityTags.FirstOrDefault() ?? "") is { } m &&
+            m.BattleAllyEffects.Concat(m.BattleFoeEffects).Select(catalog.Effects.Find)
+                .Any(e => e != null && string.Equals(e.Kind, "combat_leech", StringComparison.Ordinal)));
+        if (leechArrayDef != null)
+        {
+            string arrayDetails = BuildAndGearPreviewer.BuildItemDeepDetails(catalog, world, leechArrayDef, new ItemStack(leechArrayDef.Id, 1), shopGood: false);
+            assert(arrayDetails.Contains("品质") || arrayDetails.Contains("quality"),
+                $"combat_leech array details missing quality-scaling exception note:\n{arrayDetails}");
+        }
 
         Console.WriteLine($"  Live: artifact gates >{slot2}, >{slot3}; entry shares {model.StatShares.EntryShares}; talisman {string.Join("/", recast.MindByTier!)} at {recast.GapSeconds}s; " +
             $"solo Qi 1–{catalog.CombatModel.LowQiSoloMaxStage}: {catalog.CombatModel.LowQiSoloBeastVitalityScale}× HP / {catalog.CombatModel.LowQiSoloBeastDamageScale}× damage; " +
@@ -217,6 +254,25 @@ internal static class WaveVerification
         string stanceTip = CombatPreviewer.BuildFaceoffBreakdown(catalog, world, battleView, 0);
         assert(stanceTip.Contains($"造成伤害 {PreviewText.Signed(decisive.DamageBonusPct)}%，受到伤害 {PreviewText.Signed(decisive.IncomingDamageBonusPct)}%"),
             $"FaceoffBreakdown does not use the decisive stance bonuses:\n{stanceTip}");
+
+        // Puppet scaling row when session has summons
+        var stance = new CombatStanceDefinition();
+        var loadout = CombatService.LoadoutFor(player, catalog.CombatMethods, stance, catalog.CultivationModel,
+            catalog.Items, catalog.Effects, catalog.CombatModel, catalog.CultivationMethods, catalog.Engravings);
+        var combatCtx = new CombatContext(catalog.Items, catalog.Effects, null, null,
+            catalog.CultivationMethods, catalog.CombatModel, player.PersonId);
+        var who = CombatService.ToCombatant(player, catalog.CultivationModel, combatCtx);
+        var puppetSide = new CombatSide(who with { PersonId = "puppet.1", DisplayName = "战傀" }, loadout);
+        var leftSide = new CombatSide(who, loadout, Puppets: new[] { puppetSide });
+        var rightSide = new CombatSide(who with { PersonId = "foe.1", DisplayName = "对手" }, loadout);
+        var puppetSession = CombatService.Begin(new[] { leftSide }, new[] { rightSide },
+            catalog.CombatModel, catalog.Effects, null, DuelStakes.Spar, ambush: false, seed: 1, driver: null);
+        var puppetView = battleView with { Session = puppetSession };
+        string puppetFaceoff = CombatPreviewer.BuildFaceoffBreakdown(catalog, world, puppetView, 0);
+        assert(puppetFaceoff.Contains($"×{catalog.CombatModel.PuppetDamageScale:0.##}")
+               && puppetFaceoff.Contains($"×{catalog.CombatModel.PuppetVitalityScale:0.##}")
+               && puppetFaceoff.Contains($"×{catalog.CombatModel.PuppetPushScale:0.##}"),
+            $"FaceoffBreakdown missing puppet scaling row when summons exist:\n{puppetFaceoff}");
 
         var sampleMethod = catalog.CombatMethods.First(m => m.Damage > 0 && m.FocusCost > 0);
         string methodExtra = CombatPreviewer.BuildMethodExtraTooltip(catalog, player, sampleMethod);

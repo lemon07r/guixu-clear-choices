@@ -1,25 +1,25 @@
-# Clear Choices — Mechanical Transparency & Outcome Previews / 明示抉择 — 机制透明与后果预览 (0.16.1)
+# Clear Choices — Mechanical Transparency & Outcome Previews / 明示抉择 — 机制透明与后果预览 (0.16.3)
 
-A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting `0.16.1`) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
+A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting `0.16.3`) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
 
 ---
 
-## Features (v0.3.0)
+## Features (v0.3.1)
 
 - **Choice Outcome Previews**:
   - **Road Events (`road.*`)**: Exact Spirit Stones, items (with realm-tier scaling & pack-full warnings), vitality loss (`%` & exact HP), mood (after composure reduction), days spent, karma, lifespan, practice progress, permanent/timed effects, Qiyu clues, and relationship ripples (circle size & enmity risk).
   - **Uncertain Situations & Contests**: Respects Spirit Sense (`SeesThrough`). Merges mechanically identical branches with exact normalized `%` odds; shows exact success `%` and both success/failure outcomes for skill/trait contests.
   - **Beast Encounters (`travel_encounter`)**: Exact escape probability (`100%` if outmatched, otherwise exact capped `%`) and ambush/spoil risks.
-  - **Mainline, Side-Story, Qiyu & Recollection (`MainlineDialoguePanel` / `recall:*`)**: Side-effect-isolated, zero-mutation dry-run (`MainlineService.Act` / `RootlessMainlineService.Act` + `WorldSnapshot` diff) that automatically adapts to new chapters and Rootless mode.
+  - **Mainline, Side-Story, Qiyu & Recollection (`MainlineDialoguePanel` / `SwordGrowCards` / `recall:*`)**: Side-effect-isolated, zero-mutation dry-run (`MainlineService.Act` / `RootlessMainlineService.Act` + `WorldSnapshot` diff) that automatically adapts to new chapters and Rootless mode (including `rl.sword.grow` cards).
   - **Door & Visitor Choices (`InteractionPanel`)**: Previews visitor, debt, loan, vendetta, and seclusion consequences.
 - **Progression & Breakthrough Transparency**:
   - **Foundation Platforms & 7×4 Guide**: Live mark-allocation projection (`RealmCoreRules.ResolvePlatform`), remaining requirements, tie/threshold rules, live artifact-slot Control Capacity gates, Foundation stat gains computed by the game's own `RealmShareRules` (including the 2-share realm entry added in 0.16.1), and an in-game 7×4 platform comparison modal (`FoundationComparePanel`) with live reachability badges.
   - **Upper Realms & Breakthrough Prep**: Golden Core (class offers, per-stage growth, accurate halved `hunyuan` bonus), Nascent Soul (accurate multi-trait halving), Primordial Spirit (`clan` stroke scaling `0.5 + 0.5 * clan/10` and 7 Insight conditions), and Breakthrough Prep (live `CoreForm`, `Fortune`, `Difficulty`, and `Soul` modifiers, wasted-treasure warnings, and `金丹→元婴` min-2 trap).
 - **Nested Keyword Hover Tooltips**: Hover `[url=item:...]` links inside `ItemTooltip` to display a compact secondary preview card without leaving or clicking away; respects `ItemCodex.Recognizes` discovery fog by default.
 - **Lore & Knowledge Puppet Accuracy Corrections**: Clarifies outdated or inaccurate vanilla explanations in `CommsPanel.PuppetTopicAnswer` and `ItemTooltip.TermOf("突破成色")` without altering underlying gameplay.
-- **Build, Gear, Roots & Pill Pool**: Live affix stacking behavior (`AffixStackRules`), `+0.5×` spiritual root cultivation demand shift, live artifact slot 2/3 Control Capacity gates, Status Resist/Swiftness evasion mechanics, untiered gear stat scaling (0.16.1), and Pill Pool capacity/toxin decay formulas.
+- **Build, Gear, Roots & Pill Pool**: Live affix stacking behavior (`AffixStackRules`), `+0.5×` spiritual root cultivation demand shift, live artifact slot 2/3 Control Capacity gates, Status Resist/Swiftness evasion mechanics, untiered gear stat scaling (0.16.1), puppet core combat scaling (0.16.3), battle array `combat_leech` quality-scaling exception, and live Pill Pool / Toxin thresholds (`Deep` 50%, `Ill` 100%, Safe/Full auto cutoffs, and dissolve/decay formulas).
 - **Combat, Crafting, Economy, Social & World Mechanics**:
-  - Pre-battle `BattleFaceoff` stakes/multipliers/capture rules (including the 0.16.1 rule that early-Qi solo beasts get no buff) and `MethodPanel` scaling (`Might` vs `Dao`), flat-damage non-crit/lifesteal rule, live Mana cost with discounts (`90%` cap), and puppet summon cap.
+  - Pre-battle `BattleFaceoff` stakes/multipliers/capture/puppet-scaling rules (including the 0.16.1 rule that early-Qi solo beasts get no buff and 0.16.3 puppet combat multipliers) and `MethodPanel` scaling (`Might` vs `Dao`), flat-damage non-crit/lifesteal rule, live Mana cost with discounts (`90%` cap), and puppet summon cap.
   - Forge quality/waste odds for the live tray, GearRefine pity for the selected operation & tier-up Wonder note, Shop unappraised/scarcity/repute modifiers, Auction persuasion/threat scores, Stone Gambling Sense/cut rules, Medicine Trial odds, Array energy falloff, Beast Tribulation healing rules, and Gift/Organization formulas.
 - **Zero State or RNG Mutation**: Never mutates `WorldSnapshot`, never advances RNG state, and suppresses `CashLedger.Sink` and diagnostic callbacks during dry-runs.
 - **Bilingual (EN / ZH) & Runtime Config (`F7`)**: Automatically follows the game's active locale. Press **F7** in-game (customizable via `hotkey` in `mod/config.json`) to toggle all 11 settings across feature groups; fog-revealing options (`RevealHiddenSituations`, `RevealUnknownCodexItems`) default to **off**.
