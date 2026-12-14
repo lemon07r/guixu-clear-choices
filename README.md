@@ -1,4 +1,4 @@
-# Clear Choices — Mechanical Transparency & Outcome Previews / 明示抉择 — 机制透明与后果预览 (V1.0.1)
+# Clear Choices / 明示抉择 — Outcome & Mechanic Previews / 机制透明与后果预览 (V1.0.1)
 
 A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting `1.0.1`) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
 
@@ -28,8 +28,8 @@ A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal R
 
 ## Companion Mods
 
-- **[Smarter Auto Combat (+ Auto-Tame)](https://steamcommunity.com/sharedfiles/filedetails/?id=3850344539)** — upgrades player-side auto-combat AI across all 14 schools with optional beast auto-taming while leaving enemy AI and skill numbers untouched.
-- **[Crafting Optimizer — Smart Fill, Previews & Sourcing](https://steamcommunity.com/sharedfiles/filedetails/?id=3856119153)** — cost-efficient mixed-grade auto-fill, affix & regional prefix targeting, guaranteed vs. random previews, material protection, and shop/gather sourcing.
+- **[Smarter Auto Combat & Auto-Chat / 智能自动战斗与自动闲谈](https://steamcommunity.com/sharedfiles/filedetails/?id=3850344539)** — upgrades player-side auto-combat AI across all 14 schools with optional Auto-Chat, Economy Mode, and Auto-Tame while leaving enemy AI and skill numbers untouched.
+- **[Crafting Optimizer / 炼制筹算 — Smart Fill, Previews & Sourcing](https://steamcommunity.com/sharedfiles/filedetails/?id=3856119153)** — cost-efficient mixed-grade auto-fill, affix & regional prefix targeting, guaranteed vs. random previews, material protection, and shop/gather sourcing.
 
 ---
 
