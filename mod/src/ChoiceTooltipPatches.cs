@@ -147,6 +147,7 @@ internal static class ChoiceTooltipPatches
             if (world == null) return;
 
             var byId = prompt.Options.ToDictionary(o => o.Id, StringComparer.Ordinal);
+            TaskGuidanceView beforeTasks = TaskGuidanceService.Query(world, context.Content);
             foreach (Button btn in choices.GetChildren().OfType<Button>())
             {
                 if (!GodotObject.IsInstanceValid(btn)) continue;
@@ -155,7 +156,7 @@ internal static class ChoiceTooltipPatches
                 string optId = name.Substring("StoryChoice_".Length);
                 if (!byId.TryGetValue(optId, out MainlineOption? opt)) continue;
 
-                string preview = MainlinePreviewer.BuildPreview(world, context.Content, prompt, opt);
+                string preview = MainlinePreviewer.BuildPreview(world, context.Content, prompt, opt, beforeTasks);
                 if (string.IsNullOrEmpty(preview)) continue;
 
                 if (btn.HasMeta("clear_choices_applied")) continue;

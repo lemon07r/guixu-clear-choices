@@ -380,7 +380,39 @@ internal static class WaveVerification
         assert(WorldSystemPreviewer.BuildGiftFormulaNote().Contains("3×"), "Gift note missing 3x bonus");
         assert(WorldSystemPreviewer.BuildClanAndSocialNote().Contains("5"), "Clan note missing Tier 5 cap");
 
-        Console.WriteLine("  PASS: All Wave 5 previewers verified.");
+        // V1.0.1 checks: Array DeployerFactor, SettlementOwner non-lying, Rootless Sword, TaskGuidanceService
+        var shelterMode = catalog.ArrayModel.Modes.FirstOrDefault(m => m.ShelterTier > 0 && m.TribulationEnergyPerStrike > 0);
+        if (shelterMode != null)
+        {
+            var arr0 = new DeployedArrayState("arr.0", player.LocationId, "item.array", shelterMode.Mode, player.PersonId, world.CurrentDate, 1000, Quality: 2, Tier: shelterMode.ShelterTier, CraftTier: 0);
+            var arr3 = arr0 with { CraftTier = 3 };
+            string tip0 = WorldSystemPreviewer.BuildArrayTooltip(catalog, new[] { arr0 }, player.LocationId, player);
+            string tip3 = WorldSystemPreviewer.BuildArrayTooltip(catalog, new[] { arr3 }, player.LocationId, player);
+            assert(tip0 != tip3 || catalog.ArrayModel.DeployerTierPct == 0, "ArrayTooltip should reflect DeployerFactor for CraftTier > 0");
+        }
+        var swordPlayer = player with
+        {
+            Realm = "炼气",
+            RealmStage = 1,
+            SwordTempered = true,
+            Profile = player.Profile with { SpiritualRootIds = Array.Empty<string>() }
+        };
+        var swordView = Xgame.Application.Cultivation.RealmCoreService.View(world, swordPlayer, catalog);
+        var swordCard = swordView.Cards.First(c => c.Value == "sword_vigor");
+        string swordTip = ProgressionPreviewer.BuildQiStrokeTooltip(swordView, 0, swordCard, catalog, swordPlayer);
+        assert(!swordTip.Contains("金刚"), $"Sword-tempered player should not resolve to Vajra: {swordTip}");
+
+        var garrisonChoice = new Xgame.GodotPresentation.Navigation.PendingChoiceEvent("驻守遇袭", "",
+            new[] { new Xgame.Domain.Content.EventOptionDefinition("meet", "迎战", SettlementOwner: "garrison_raid.meet") },
+            "custom.garrison_test");
+        var garrisonPreviews = RoadEventPreviewer.BuildPreviews(catalog, world, garrisonChoice);
+        assert(garrisonPreviews.TryGetValue("meet", out string? gp) && !gp.Contains("No mechanical effect") && !gp.Contains("无数值变化"),
+            $"SettlementOwner garrison_raid.meet should not emit No mechanical effect: {gp}");
+
+        var beforeTasks = Xgame.Application.World.TaskGuidanceService.Query(world, catalog);
+        assert(beforeTasks != null, "TaskGuidanceService.Query returned null");
+
+        Console.WriteLine("  PASS: All Wave 5 & V1.0.1 previewers verified.");
     }
 
     private static void VerifyConfigAndZeroMutation(JsonContentCatalog catalog, WorldSnapshot world, Action<bool, string> assert)

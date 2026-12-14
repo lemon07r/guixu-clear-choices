@@ -216,7 +216,7 @@ public static class WorldSystemPreviewer
                         int pct = Math.Clamp(definition.WeakenedEffectPct, 0, 100);
                         status += PreviewText.L($"（受影响效果保留 {pct}%）", $" ({pct}% of affected effects retained)");
                     }
-                    ArrayModeDefinition shelter = definition.AtTier(model.TierOf(arr)).AtQuality(model.QualityFactorOf(definition, arr.Quality));
+                    ArrayModeDefinition shelter = definition.AtTier(model.TierOf(arr)).AtQuality(model.QualityFactorOf(definition, arr.Quality) * model.DeployerFactor(arr.CraftTier));
                     if (target != null && shelter.PendingNote == null && shelter.ShelterTier > 0 && shelter.TribulationEnergyPerStrike > 0)
                     {
                         int reduction = shelter.ShelterReductionFor(cultivation.RealmRankOf(target.Id));

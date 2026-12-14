@@ -1,10 +1,10 @@
-# Clear Choices — Mechanical Transparency & Outcome Previews / 明示抉择 — 机制透明与后果预览 (0.16.3)
+# Clear Choices — Mechanical Transparency & Outcome Previews / 明示抉择 — 机制透明与后果预览 (V1.0.1)
 
-A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting `0.16.3`) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
+A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting `1.0.1`) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
 
 ---
 
-## Features (v0.3.1)
+## Features (v0.3.2)
 
 - **Choice Outcome Previews**:
   - **Road Events (`road.*`)**: Exact Spirit Stones, items (with realm-tier scaling & pack-full warnings), vitality loss (`%` & exact HP), mood (after composure reduction), days spent, karma, lifespan, practice progress, permanent/timed effects, Qiyu clues, and relationship ripples (circle size & enmity risk).
@@ -26,9 +26,10 @@ A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal R
 
 ---
 
-## Companion Mod
+## Companion Mods
 
-Pair with **[Smarter Auto Combat (+ Auto-Tame)](https://steamcommunity.com/sharedfiles/filedetails/?id=3850344539)** — upgrades player-side auto-combat AI across all 14 schools with optional beast auto-taming while leaving enemy AI and skill numbers untouched.
+- **[Smarter Auto Combat (+ Auto-Tame)](https://steamcommunity.com/sharedfiles/filedetails/?id=3850344539)** — upgrades player-side auto-combat AI across all 14 schools with optional beast auto-taming while leaving enemy AI and skill numbers untouched.
+- **[Crafting Optimizer — Smart Fill, Previews & Sourcing](https://steamcommunity.com/sharedfiles/filedetails/?id=3856119153)** — cost-efficient mixed-grade auto-fill, affix & regional prefix targeting, guaranteed vs. random previews, material protection, and shop/gather sourcing.
 
 ---
 

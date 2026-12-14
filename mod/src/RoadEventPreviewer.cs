@@ -264,7 +264,17 @@ public static class RoadEventPreviewer
             world, content, opt.EffectList, cast, template, opt.LootContainer, opt.SettlementOwner, showHidden, roadRewardScaling);
         if (entries.Count == 0)
         {
-            lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("后果", "Effect"), PreviewText.L("无数值变化", "No mechanical effect"));
+            if (!string.IsNullOrEmpty(opt.SettlementOwner))
+            {
+                if (!string.IsNullOrWhiteSpace(opt.Hint))
+                {
+                    lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("说明", "Effect"), PreviewText.T(opt.Hint));
+                }
+            }
+            else
+            {
+                lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("后果", "Effect"), PreviewText.L("无数值变化", "No mechanical effect"));
+            }
         }
         else
         {

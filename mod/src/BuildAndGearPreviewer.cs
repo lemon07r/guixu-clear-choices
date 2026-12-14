@@ -274,8 +274,8 @@ public static class BuildAndGearPreviewer
                 .Any(e => e != null && string.Equals(e.Kind, "combat_leech", StringComparison.Ordinal)))
             {
                 lines.Add(PreviewText.L(
-                    "· 阵法特例：打中回血（吸血）效果不吃阵盘品质倍率，仅按境界与阵盘品阶系数结算。",
-                    "· Array Exception: on-hit leech ignores plate quality and scales only by realm/tier factor."));
+                    "· 阵法特例：打中回血（吸血）效果不吃阵盘品质与布阵者品阶倍率，仅按境界与阵盘品阶系数结算。",
+                    "· Array Exception: on-hit leech ignores plate quality and deployer tier factor, scaling only by realm/tier factor."));
             }
         }
 

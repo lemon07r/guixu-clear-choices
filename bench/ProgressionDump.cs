@@ -133,10 +133,10 @@ internal static class ProgressionDump
         var tierTop = model.BreakthroughForm.TierNamed("顶")!;
         var sanyuanMid = RealmTraitRules.PlatformTraitFor(sanyuan, tierMid, model)!;
         var sanyuanTop = RealmTraitRules.PlatformTraitFor(sanyuan, tierTop, model)!;
-        assert(sanyuanMid.Parts.Select(x => x.Value).SequenceEqual(new[] { 8, 15, 15 }),
-            $"Expected sanyuan/中 traits [8, 15, 15], got [{string.Join(", ", sanyuanMid.Parts.Select(x => x.Value))}]");
-        assert(sanyuanTop.Parts.Select(x => x.Value).SequenceEqual(new[] { 13, 25, 30 }),
-            $"Expected sanyuan/顶 traits [13, 25, 30], got [{string.Join(", ", sanyuanTop.Parts.Select(x => x.Value))}]");
+        assert(sanyuanMid.Parts.Select(x => x.Value).SequenceEqual(new[] { 8, 3, 15 }),
+            $"Expected sanyuan/中 traits [8, 3, 15], got [{string.Join(", ", sanyuanMid.Parts.Select(x => x.Value))}]");
+        assert(sanyuanTop.Parts.Select(x => x.Value).SequenceEqual(new[] { 13, 5, 30 }),
+            $"Expected sanyuan/顶 traits [13, 5, 30], got [{string.Join(", ", sanyuanTop.Parts.Select(x => x.Value))}]");
 
         // 2. Exhaustive mark distributions for n = 1..14 (679 triples) + tie-breaking
         int totalDistributions = 0;

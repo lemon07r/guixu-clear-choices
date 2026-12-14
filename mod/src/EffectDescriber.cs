@@ -411,6 +411,26 @@ public static class EffectDescriber
             case "vendetta.sue_for_peace":
                 entries.Add(new PreviewEntry(TooltipLedger.Tone.Loss, PreviewText.L("寻仇交锋", "Vendetta"), PreviewText.L("进入寻仇结算/战斗", "Resolves vendetta encounter")));
                 break;
+            default:
+            {
+                string family = owner.Split('.')[0];
+                (TooltipLedger.Tone tone, string label, string desc) = family switch
+                {
+                    "garrison_raid" => (TooltipLedger.Tone.Loss, PreviewText.L("驻守遇袭", "Garrison Raid"), PreviewText.L("触发驻守交锋或退让结算", "Resolves garrison raid")),
+                    "escort_ambush" => (TooltipLedger.Tone.Loss, PreviewText.L("护送遇伏", "Escort Ambush"), PreviewText.L("触发护送劫道结算", "Resolves escort ambush")),
+                    "loan" or "itemloan" => (TooltipLedger.Tone.Plain, PreviewText.L("借贷往来", "Loan"), PreviewText.L("结算灵石或物品借贷", "Resolves loan/item request")),
+                    "visit" or "seclusion_guest" or "dengxu_call" => (TooltipLedger.Tone.Plain, PreviewText.L("登门拜访", "Visitor"), PreviewText.L("触发来访互动与关系结算", "Resolves visitor interaction")),
+                    "confess" or "tryst" => (TooltipLedger.Tone.Plain, PreviewText.L("情缘互动", "Romance"), PreviewText.L("影响双方情缘关系", "Affects romantic bond")),
+                    "befriend" or "recruit" or "fawn" or "farewell" or "kin" => (TooltipLedger.Tone.Plain, PreviewText.L("社交结算", "Social"), PreviewText.L("影响好感、同门或家族关系", "Affects affinity or social ties")),
+                    "entrust" or "rescue" or "caught" or "showdown" or "grievance" => (TooltipLedger.Tone.Plain, PreviewText.L("事件结算", "Outcome"), PreviewText.L("触发专属剧情与关系结算", "Resolves custom encounter")),
+                    _ => (TooltipLedger.Tone.Plain, string.Empty, string.Empty)
+                };
+                if (!string.IsNullOrEmpty(label))
+                {
+                    entries.Add(new PreviewEntry(tone, label, desc));
+                }
+                break;
+            }
         }
     }
 

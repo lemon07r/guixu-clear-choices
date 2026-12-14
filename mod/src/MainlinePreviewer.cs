@@ -22,7 +22,8 @@ public static class MainlinePreviewer
         WorldSnapshot? world,
         IContentCatalog content,
         MainlinePrompt prompt,
-        MainlineOption option)
+        MainlineOption option,
+        TaskGuidanceView? beforeTasks = null)
     {
         if (world == null)
         {
@@ -53,8 +54,11 @@ public static class MainlinePreviewer
             ?? (sceneId != null ? content.Events.ForKind(sceneId) : null);
         if (roadTemplate != null && roadTemplate.HasDialogue)
         {
+            string? speakerId = prompt.Turns?
+                .Select(t => t.PersonId)
+                .FirstOrDefault(id => !string.IsNullOrEmpty(id) && id != world.PlayerPersonId);
             var fakeChoice = new PendingChoiceEvent(
-                prompt.Title, "", roadTemplate.OptionList, roadTemplate.Kind);
+                prompt.Title, "", roadTemplate.OptionList, roadTemplate.Kind, FigurePersonId: speakerId);
             var previews = RoadEventPreviewer.BuildPreviews(content, world, fakeChoice);
             return previews.TryGetValue(option.Id, out string? roadPreview) ? roadPreview : string.Empty;
         }
@@ -71,13 +75,52 @@ public static class MainlinePreviewer
         }
 
         // Guarded zero-mutation dry-run of MainlineService.Act / RootlessMainlineService.Act
-        MainlineActionResult? actResult = DryRunAct(world, content, prompt.Id, option.Id);
-        if (actResult == null)
+        var prevFacade = MainlineService.FacadeObserved;
+        var prevMissingScene = MainlineService.MissingSceneObserved;
+        var prevQiyuFault = MainlineService.QiyuHookFaulted;
+        var prevMissingText = MainlineService.MissingTextObserved;
+        try
         {
-            return string.Empty;
-        }
+            MainlineService.FacadeObserved = null;
+            MainlineService.MissingSceneObserved = null;
+            MainlineService.QiyuHookFaulted = null;
+            MainlineService.MissingTextObserved = null;
 
-        return FormatDiff(world, content, actResult);
+            MainlineActionResult? actResult = DryRunAct(world, content, prompt.Id, option.Id);
+            if (actResult == null)
+            {
+                return string.Empty;
+            }
+
+            if (!actResult.Ok && IsUnknownPromptResult(world, content, prompt.Id, actResult.Line))
+            {
+                return string.Empty;
+            }
+
+            beforeTasks ??= TaskGuidanceService.Query(world, content);
+            return FormatDiff(world, content, actResult, beforeTasks);
+        }
+        finally
+        {
+            MainlineService.FacadeObserved = prevFacade;
+            MainlineService.MissingSceneObserved = prevMissingScene;
+            MainlineService.QiyuHookFaulted = prevQiyuFault;
+            MainlineService.MissingTextObserved = prevMissingText;
+        }
+    }
+
+    private static bool IsUnknownPromptResult(WorldSnapshot world, IContentCatalog content, string promptId, string line)
+    {
+        bool useRootless = RootlessMainlineService.Enabled(world, content)
+            && !MainlineService.IsSharedScene(promptId);
+        MainlinePrompt? found = useRootless
+            ? RootlessMainlineService.FindPrompt(world, content, promptId)
+            : MainlineService.FindPrompt(world, content, promptId);
+        if (found == null)
+        {
+            return true;
+        }
+        return string.IsNullOrWhiteSpace(line);
     }
 
     private static string BuildRecollectionPreview(
@@ -234,7 +277,11 @@ public static class MainlinePreviewer
         }
     }
 
-    public static string FormatDiff(WorldSnapshot before, IContentCatalog content, MainlineActionResult result)
+    public static string FormatDiff(
+        WorldSnapshot before,
+        IContentCatalog content,
+        MainlineActionResult result,
+        TaskGuidanceView? beforeTasks = null)
     {
         var lb = new PreviewText.LedgerBuilder();
         bool showHidden = ModConfig.Current.ShowHiddenDetails;
@@ -421,15 +468,35 @@ public static class MainlinePreviewer
             }
         }
 
-        // 15. ContinuePromptId / Epilogue
+        // 15. ContinuePromptId / StaysInTalk / Defer / Epilogue
+        if (result.StaysInTalk)
+        {
+            lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("对话询问", "Ask"), PreviewText.L("留在此幕了解详情", "Stays in dialogue"));
+        }
+        int deferredBefore = before.MainlineState.PoPen?.Deferred?.Count ?? 0;
+        int deferredAfter = after.MainlineState.PoPen?.Deferred?.Count ?? 0;
+        if (deferredAfter > deferredBefore)
+        {
+            lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("暂缓处理", "Postpone"), PreviewText.L("稍后可继续", "Resume later"));
+        }
         if (!string.IsNullOrEmpty(result.ContinuePromptId))
         {
-            lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("剧情推进", "Continues"), PreviewText.L("进入下一幕对话", "Next dialogue scene"));
+            string? nextTitle = FindPromptTitle(after, content, result.ContinuePromptId);
+            lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("剧情推进", "Continues"),
+                string.IsNullOrEmpty(nextTitle)
+                    ? PreviewText.L("进入下一幕对话", "Next dialogue scene")
+                    : PreviewText.L($"进入下一幕 · {nextTitle}", $"Next scene · {nextTitle}"));
         }
         if (result.Epilogue)
         {
             lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("结局", "Epilogue"), PreviewText.L("进入结局结算", "Triggers epilogue"));
         }
+
+        // 15b. Quest / Task guidance diff (covers all PoPen chains, Rootless, Ruins, Qiyus, Contracts, Escorts)
+        DescribeTaskDiff(before, after, content, beforeTasks, lb);
+
+        // 15c. Expanded world/character state diffs (contracts, escorts, favours, bonds, party, orgs, reputation, cultivation, lifespan, wounds)
+        DescribeWorldAndPlayerDiff(before, after, content, lb);
 
         // 16. Hidden flags, marks, completed nodes, chained events, event vars
         if (showHidden)
@@ -439,10 +506,160 @@ public static class MainlinePreviewer
 
         if (lb.HasRows == false || OnlyHeader(lb))
         {
-            lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("后果", "Effect"), PreviewText.L("无数值变化", "No mechanical effect"));
+            bool storyMutated = !Equals(before.MainlineState, after.MainlineState)
+                || after.ChainedEventList.Count != before.ChainedEventList.Count;
+            if (storyMutated)
+            {
+                lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("剧情分支", "Story Branch"),
+                    PreviewText.L("推进剧情或记录抉择", "Advances story or records choice"));
+            }
+            else
+            {
+                lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("后果", "Effect"), PreviewText.L("无数值变化", "No mechanical effect"));
+            }
         }
 
         return lb.Build();
+    }
+
+    private static string? FindPromptTitle(WorldSnapshot world, IContentCatalog content, string promptId)
+    {
+        bool useRootless = RootlessMainlineService.Enabled(world, content)
+            && !MainlineService.IsSharedScene(promptId);
+        MainlinePrompt? p = useRootless
+            ? RootlessMainlineService.FindPrompt(world, content, promptId)
+            : MainlineService.FindPrompt(world, content, promptId);
+        return p != null && !string.IsNullOrWhiteSpace(p.Title) ? PreviewText.T(p.Title) : null;
+    }
+
+    private static void DescribeTaskDiff(
+        WorldSnapshot before,
+        WorldSnapshot after,
+        IContentCatalog content,
+        TaskGuidanceView? beforeTasks,
+        PreviewText.LedgerBuilder lb)
+    {
+        TaskGuidanceView bv = beforeTasks ?? TaskGuidanceService.Query(before, content);
+        TaskGuidanceView av = TaskGuidanceService.Query(after, content);
+
+        var bActive = bv.Tasks.Concat(bv.WaitingTasks).Concat(bv.RuinsTasks)
+            .GroupBy(t => t.Id, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var aActive = av.Tasks.Concat(av.WaitingTasks).Concat(av.RuinsTasks)
+            .GroupBy(t => t.Id, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var bDone = bv.CompletedTasks.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var kv in aActive)
+        {
+            GuidanceTask task = kv.Value;
+            string title = PreviewText.T(task.Title);
+            string obj = PreviewText.T(task.ShownObjective);
+            if (!bActive.TryGetValue(kv.Key, out GuidanceTask? prev))
+            {
+                string val = string.IsNullOrWhiteSpace(obj) ? title : $"{title} ({obj})";
+                lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("任务接取", "Quest Accepted"), val);
+            }
+            else if (!string.Equals(prev.ShownObjective, task.ShownObjective, StringComparison.Ordinal)
+                || !string.Equals(prev.StepKey, task.StepKey, StringComparison.Ordinal))
+            {
+                string val = string.IsNullOrWhiteSpace(obj) ? title : $"{title} → {obj}";
+                lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("任务推进", "Quest Updated"), val);
+            }
+        }
+
+        foreach (CompletedGuidanceTask done in av.CompletedTasks)
+        {
+            if (bDone.Add(done.Id))
+            {
+                lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("任务完成", "Quest Completed"), PreviewText.T(done.Title));
+            }
+        }
+
+        var aDone = av.CompletedTasks.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var kv in bActive)
+        {
+            if (!aActive.ContainsKey(kv.Key) && !aDone.Contains(kv.Key))
+            {
+                lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("任务结束", "Quest Closed"), PreviewText.T(kv.Value.Title));
+            }
+        }
+    }
+
+    private static void DescribeWorldAndPlayerDiff(
+        WorldSnapshot before,
+        WorldSnapshot after,
+        IContentCatalog content,
+        PreviewText.LedgerBuilder lb)
+    {
+        WorldCharacter bp = before.PlayerCharacter;
+        WorldCharacter ap = after.PlayerCharacter;
+
+        int cultDelta = ap.CultivationPoints - bp.CultivationPoints;
+        if (cultDelta != 0)
+        {
+            lb.Row(cultDelta > 0 ? TooltipLedger.Tone.Gain : TooltipLedger.Tone.Loss,
+                PreviewText.L("修为", "Cultivation"), PreviewText.Signed(cultDelta));
+        }
+
+        int lifeDelta = (ap.Longevity?.LongevityBonusYears ?? 0) - (bp.Longevity?.LongevityBonusYears ?? 0);
+        if (lifeDelta != 0)
+        {
+            lb.Row(lifeDelta > 0 ? TooltipLedger.Tone.Gain : TooltipLedger.Tone.Loss,
+                PreviewText.L("寿元", "Lifespan"), PreviewText.L($"{PreviewText.Signed(lifeDelta)} 年", $"{PreviewText.Signed(lifeDelta)} yr"));
+        }
+
+        if (ap.Wounds.Count != bp.Wounds.Count)
+        {
+            int delta = ap.Wounds.Count - bp.Wounds.Count;
+            lb.Row(delta > 0 ? TooltipLedger.Tone.Loss : TooltipLedger.Tone.Gain,
+                PreviewText.L("伤势", "Wounds"), PreviewText.Signed(delta));
+        }
+
+        int beforeFavours = before.Favours?.Count ?? 0;
+        int afterFavours = after.Favours?.Count ?? 0;
+        if (afterFavours != beforeFavours)
+        {
+            lb.Row(afterFavours > beforeFavours ? TooltipLedger.Tone.Gain : TooltipLedger.Tone.Plain,
+                PreviewText.L("恩情", "Favours"), PreviewText.Signed(afterFavours - beforeFavours));
+        }
+
+        int beforeRelKinds = before.RelationKinds?.Count ?? 0;
+        int afterRelKinds = after.RelationKinds?.Count ?? 0;
+        if (afterRelKinds > beforeRelKinds)
+        {
+            lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("人物关系", "Relationship"),
+                PreviewText.L($"新增 {afterRelKinds - beforeRelKinds} 项羁绊", $"+{afterRelKinds - beforeRelKinds} bond(s)"));
+        }
+
+        int beforeParty = before.Party?.MemberIds.Count ?? 0;
+        int afterParty = after.Party?.MemberIds.Count ?? 0;
+        if (afterParty != beforeParty)
+        {
+            int d = afterParty - beforeParty;
+            lb.Row(d > 0 ? TooltipLedger.Tone.Gain : TooltipLedger.Tone.Plain,
+                PreviewText.L("同行", "Party"), PreviewText.Signed(d));
+        }
+
+        if ((after.Contracts?.Count ?? 0) != (before.Contracts?.Count ?? 0))
+        {
+            int d = (after.Contracts?.Count ?? 0) - (before.Contracts?.Count ?? 0);
+            lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("委托", "Contracts"), PreviewText.Signed(d));
+        }
+
+        if ((after.EscortRuns?.Count ?? 0) != (before.EscortRuns?.Count ?? 0))
+        {
+            int d = (after.EscortRuns?.Count ?? 0) - (before.EscortRuns?.Count ?? 0);
+            lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("护送", "Escort"), PreviewText.Signed(d));
+        }
+
+        int repBefore = before.ReputationList.Count;
+        int repAfter = after.ReputationList.Count;
+        if (repAfter != repBefore)
+        {
+            lb.Row(TooltipLedger.Tone.Plain,
+                PreviewText.L("声望记录", "Reputation"), PreviewText.Signed(repAfter - repBefore));
+        }
     }
 
     private static bool OnlyHeader(PreviewText.LedgerBuilder lb)

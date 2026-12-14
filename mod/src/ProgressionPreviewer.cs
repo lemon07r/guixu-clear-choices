@@ -211,16 +211,17 @@ public static class ProgressionPreviewer
     {
         CultivationModelDefinition model = content.CultivationModel;
         var lb = new PreviewText.LedgerBuilder(24);
-        bool isRootless = player != null && player.Profile.SpiritualRootIds.Count == 0;
+        bool isSword = player != null && TrackBarRules.OneBar(player);
+        bool isBodyRealm = player != null && TrackBarRules.BodyIsRealm(player) && !isSword;
         List<string> beforeStrokes = view.Strokes
             .Where(st => !string.IsNullOrEmpty(st))
             .ToList();
-        PlatformKind beforeProjected = isRootless
+        PlatformKind beforeProjected = isBodyRealm
             ? RealmCoreRules.Platform("jingang")!
             : RealmCoreRules.ResolvePlatform(beforeStrokes);
 
         List<string> afterStrokes = BuildAfterStrokes(view.Strokes, slot, card.Value);
-        PlatformKind projected = isRootless
+        PlatformKind projected = isBodyRealm
             ? RealmCoreRules.Platform("jingang")!
             : RealmCoreRules.ResolvePlatform(afterStrokes);
 
@@ -280,7 +281,9 @@ public static class ProgressionPreviewer
             PreviewText.L("法宝念力门槛", "Artifact Mind Gates"),
             gateText);
 
-        var reach = AnalyzeFoundationReachability(afterStrokes, model, isRootless);
+        var reach = isSword
+            ? Array.Empty<FoundationReachability>()
+            : AnalyzeFoundationReachability(afterStrokes, model, isBodyRealm);
         var reachable = reach.Where(r => !r.IsCurrentProjected && r.ReachableIn14).ToList();
         if (reachable.Count > 0)
         {
@@ -296,9 +299,14 @@ public static class ProgressionPreviewer
         }
 
         string lean = string.Join("→", RealmCoreRules.GoldenLeanOf(projected).Select(x => PreviewText.T(RealmCoreRules.GoldenName(x))));
+        string ruleNote = isBodyRealm
+            ? PreviewText.L("无根者固定成金刚道台。", "Rootless always forms Vajra.")
+            : isSword
+                ? PreviewText.L("剑脉单条按剑道印记凝聚对应剑台。", "Sword path resolves into a Sword Platform from sword marks.")
+                : PreviewText.L("有灵根者体/神无需前置层数即可选。", "Rooted chars can pick Body/Spirit at 0 layers.");
         lb.Tail(PreviewText.L(
-            $"规则：非复合平票取最后所选；结丹顺位：{lean}。{(isRootless ? "无根者固定成金刚道台。" : "有灵根者体/神无需前置层数即可选。")}",
-            $"Rule: non-hybrid ties break by most recent mark; Golden lean: {lean}. {(isRootless ? "Rootless always forms Vajra." : "Rooted chars can pick Body/Spirit at 0 layers.")}"));
+            $"规则：非复合平票取最后所选；结丹顺位：{lean}。",
+            $"Rule: non-hybrid ties break by most recent mark; Golden lean: {lean}. ") + ruleNote);
 
         return lb.Build();
     }
@@ -313,6 +321,21 @@ public static class ProgressionPreviewer
         DanKind? dan = RealmCoreRules.Dans.FirstOrDefault(d => d.Name == card.Leads);
         if (dan == null)
         {
+            SwordHeartKind? heart = SwordRootRules.Hearts.FirstOrDefault(h => h.Name == card.Leads);
+            if (heart != null)
+            {
+                lb.Group(PreviewText.L("结丹推演（剑心）", "Golden Core Projection (Sword Heart)"));
+                lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("将成剑心", "Projected Sword Heart"), PreviewText.T(heart.Name));
+                foreach (BreakthroughFormTier tier in model.BreakthroughForm.Tiers.OrderBy(t => t.MinScore))
+                {
+                    RealmTrait? trait = RealmTraitRules.SwordHeartTraitFor(heart, tier.Name);
+                    if (trait != null)
+                    {
+                        lb.Row(TooltipLedger.Tone.Plain, PreviewText.T(tier.Name), PreviewText.T(trait.Text));
+                    }
+                }
+                return lb.Build();
+            }
             return string.Empty;
         }
 
@@ -454,7 +477,9 @@ public static class ProgressionPreviewer
 
         foreach (BreakthroughFormTier tier in model.BreakthroughForm.Tiers.OrderBy(t => t.MinScore))
         {
-            RealmTrait? trait = RealmTraitRules.SoulTraitFor(soul, tier, model, 1.0);
+            RealmTrait? trait = RealmCoreRules.SwordAspects.Contains(soul.Main)
+                ? RealmTraitRules.SwordSoulTraitFor(soul, tier.Name)
+                : RealmTraitRules.SoulTraitFor(soul, tier, model, 1.0);
             if (trait != null)
             {
                 lb.Row(TooltipLedger.Tone.Plain, PreviewText.T(tier.Name), PreviewText.T(trait.Text));
@@ -616,6 +641,9 @@ public static class ProgressionPreviewer
             {
                 ShareGroup.Body => PreviewText.L("体", "Body"),
                 ShareGroup.Spirit => PreviewText.L("神", "Spirit"),
+                ShareGroup.Vitality => PreviewText.L("气血", "Vitality"),
+                ShareGroup.Attack => PreviewText.L("杀伐", "Attack"),
+                ShareGroup.Swiftness => PreviewText.L("遁速", "Swiftness"),
                 _ => PreviewText.L("全", "All")
             };
             return $"{pct}%{grp}";

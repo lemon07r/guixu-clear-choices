@@ -124,7 +124,10 @@ internal static class ProgressionPatches
             if (GodotObject.IsInstanceValid(__result))
             {
                 string title = qi
-                    ? (card.Value == "qi" ? PreviewText.T("气") : card.Value == "body" ? PreviewText.T("体") : PreviewText.T("神"))
+                    ? (card.Value == "qi" ? PreviewText.T("气")
+                        : card.Value == "body" ? PreviewText.T("体")
+                        : card.Value == "spirit" ? PreviewText.T("神")
+                        : PreviewText.T(card.Title))
                     : PreviewText.T(card.Title);
                 if (!string.IsNullOrEmpty(title))
                 {
@@ -189,7 +192,7 @@ internal static class ProgressionPatches
             UiType.Apply(btn, UiType.Tier.Action);
             InkSkin.VenueButton(btn);
             LiveContext.TryGet(out _, out _, out WorldCharacter? player);
-            bool isRootless = player != null && player.Profile.SpiritualRootIds.Count == 0;
+            bool isRootless = player != null && TrackBarRules.BodyIsRealm(player) && !TrackBarRules.OneBar(player);
             btn.Pressed += () => FoundationComparePanel.Show(__instance, model, view.Strokes, isRootless);
             __instance.AddChild(btn);
         }
@@ -214,7 +217,7 @@ internal static class ProgressionPatches
             link.Name = "ClearChoicesCoreGuideLink";
             link.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
             IReadOnlyList<string> strokes = RealmCoreRules.QiStrokesOf(player);
-            bool rootless = player.Profile.SpiritualRootIds.Count == 0;
+            bool rootless = TrackBarRules.BodyIsRealm(player) && !TrackBarRules.OneBar(player);
             link.Pressed += () => FoundationComparePanel.Show(__instance, model, strokes, rootless);
             core.AddChild(link);
         }
