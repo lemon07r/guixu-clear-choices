@@ -177,6 +177,11 @@ public static class ItemPreviewBuilder
         ItemSourceKind.Commission => PreviewText.L("委托赏物", "Commission Reward"),
         ItemSourceKind.Auction => PreviewText.L("拍卖会", "Auction"),
         ItemSourceKind.Jinyuan => PreviewText.L("烬原兑换", "Jinyuan Exchange"),
+        ItemSourceKind.StoneGamble => PreviewText.L("赌石", "Stone Gamble"),
+        ItemSourceKind.GhostMarket => PreviewText.L("鬼市", "Ghost Market"),
+        ItemSourceKind.Voyage => PreviewText.L("出海行船", "Sea Voyage"),
+        ItemSourceKind.Discourse => PreviewText.L("论道", "Dao Discourse"),
+        ItemSourceKind.Expedition => PreviewText.L("灵兽历练", "Beast Expedition"),
         _ => PreviewText.L("来源不明", "Unknown Source")
     };
 }

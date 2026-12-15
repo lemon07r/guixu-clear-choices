@@ -4,7 +4,7 @@ A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal R
 
 ---
 
-## Features (v0.3.2)
+## Features (v0.3.3)
 
 - **Choice Outcome Previews**:
   - **Road Events (`road.*`)**: Exact Spirit Stones, items (with realm-tier scaling & pack-full warnings), vitality loss (`%` & exact HP), mood (after composure reduction), days spent, karma, lifespan, practice progress, permanent/timed effects, Qiyu clues, and relationship ripples (circle size & enmity risk).
@@ -19,8 +19,8 @@ A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal R
 - **Lore & Knowledge Puppet Accuracy Corrections**: Clarifies outdated or inaccurate vanilla explanations in `CommsPanel.PuppetTopicAnswer` and `ItemTooltip.TermOf("突破成色")` without altering underlying gameplay.
 - **Build, Gear, Roots & Pill Pool**: Live affix stacking behavior (`AffixStackRules`), `+0.5×` spiritual root cultivation demand shift, live artifact slot 2/3 Control Capacity gates, Status Resist/Swiftness evasion mechanics, untiered gear stat scaling (0.16.1), puppet core combat scaling (0.16.3), battle array `combat_leech` quality-scaling exception, and live Pill Pool / Toxin thresholds (`Deep` 50%, `Ill` 100%, Safe/Full auto cutoffs, and dissolve/decay formulas).
 - **Combat, Crafting, Economy, Social & World Mechanics**:
-  - Pre-battle `BattleFaceoff` stakes/multipliers/capture/puppet-scaling rules (including the 0.16.1 rule that early-Qi solo beasts get no buff and 0.16.3 puppet combat multipliers) and `MethodPanel` scaling (`Might` vs `Dao`), flat-damage non-crit/lifesteal rule, live Mana cost with discounts (`90%` cap), and puppet summon cap.
-  - Forge quality/waste odds for the live tray, GearRefine pity for the selected operation & tier-up Wonder note, Shop unappraised/scarcity/repute modifiers, Auction persuasion/threat scores, Stone Gambling Sense/cut rules, Medicine Trial odds, Array energy falloff, Beast Tribulation healing rules, and Gift/Organization formulas.
+  - Pre-battle `BattleFaceoff` stakes/multipliers/live capture % (`UnitStart.Capture.ChanceAt`)/lethal pet stakes (`PetSparing.Knows`)/puppet-scaling rules (including the 0.16.1 rule that early-Qi solo beasts get no buff and 0.16.3 puppet combat multipliers) and `MethodPanel` scaling (`Might` vs `Dao`), flat-damage non-crit/lifesteal rule, live Mana cost with discounts (`90%` cap), and puppet summon cap.
+  - Discipline-labeled Forge/Talisman/Array quality & waste odds for the live tray, GearRefine pity for the selected operation & tier-up Wonder note, live Shop pricing + `LocalBuyFactor` discount & unappraised/scarcity modifiers, Auction persuasion/threat scores, Stone Gambling Sense/cut rules, Medicine Trial odds, Array energy falloff, Beast Garden bond/care rules, Beast Tribulation healing rules, and Gift/Organization formulas (plus full V1.0.1 `ItemSourceKind` labels).
 - **Zero State or RNG Mutation**: Never mutates `WorldSnapshot`, never advances RNG state, and suppresses `CashLedger.Sink` and diagnostic callbacks during dry-runs.
 - **Bilingual (EN / ZH) & Runtime Config (`F7`)**: Automatically follows the game's active locale. Press **F7** in-game (customizable via `hotkey` in `mod/config.json`) to toggle all 11 settings across feature groups; fog-revealing options (`RevealHiddenSituations`, `RevealUnknownCodexItems`) default to **off**.
 
@@ -28,7 +28,7 @@ A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal R
 
 ## Companion Mods
 
-- **[Smarter Auto Combat & Auto-Chat / 智能自动战斗与自动闲谈](https://steamcommunity.com/sharedfiles/filedetails/?id=3850344539)** — upgrades player-side auto-combat AI across all 14 schools with optional Auto-Chat, Economy Mode, and Auto-Tame while leaving enemy AI and skill numbers untouched.
+- **[Smarter Combat AI & QoL / 智能战斗AI与便捷功能](https://steamcommunity.com/sharedfiles/filedetails/?id=3850344539)** — upgrades player-side auto-combat AI across all 14 schools and allied Spirit Beast AI, with optional Cave Auto-Petting & Pet Care, Auto-Chat, Economy Mode, Auto-Tame, and Comms Gifts while leaving enemy AI and skill numbers untouched.
 - **[Crafting Optimizer / 炼制筹算 — Smart Fill, Previews & Sourcing](https://steamcommunity.com/sharedfiles/filedetails/?id=3856119153)** — cost-efficient mixed-grade auto-fill, affix & regional prefix targeting, guaranteed vs. random previews, material protection, and shop/gather sourcing.
 
 ---

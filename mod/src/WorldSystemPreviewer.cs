@@ -18,10 +18,17 @@ public static class WorldSystemPreviewer
         IContentCatalog content,
         ForgePreview preview,
         IReadOnlyList<(string ItemId, int Quantity)> placed,
-        ForgeModelDefinition forge)
+        ForgeModelDefinition forge,
+        string? discipline = null)
     {
         var lb = new PreviewText.LedgerBuilder(14);
-        lb.Group(PreviewText.L("炼器成色分布（未计匠心精通升档）", "Forge Roll Breakdown (before Craft mastery promotion)"));
+        string discLabel = discipline switch
+        {
+            "符箓" => PreviewText.L("制符", "Talisman"),
+            "阵法" => PreviewText.L("阵法", "Array"),
+            _ => PreviewText.L("炼器", "Forge")
+        };
+        lb.Group(PreviewText.L($"{discLabel}成色分布（未计匠心精通升档）", $"{discLabel} Roll Breakdown (before Craft mastery promotion)"));
         int wondersShort = ForgeRules.WondersShort(forge, preview.ClassId, placed, content.Items);
         if (wondersShort > 0)
         {
@@ -90,23 +97,27 @@ public static class WorldSystemPreviewer
         WorldCharacter? buyer,
         LocationSlotDefinition? slot,
         ItemDefinition def,
-        IReadOnlyDictionary<string, int>? stocks)
+        IReadOnlyDictionary<string, int>? stocks,
+        WorldSnapshot? world = null)
     {
         var lb = new PreviewText.LedgerBuilder(10);
         lb.Group(PreviewText.L("商肆定价机制", "Market Pricing"));
 
-        double discount = MarketRules.BuyerDiscount(buyer);
+        double reputeFactor = (world != null && buyer != null)
+            ? MarketRules.LocalBuyFactor(world, content, buyer.LocationId, buyer.PersonId)
+            : 1.0;
+        double discount = MarketRules.BuyerDiscount(buyer, reputeFactor);
         int pct = (int)Math.Round((1.0 - discount) * 100.0);
-        lb.Row(pct > 0 ? TooltipLedger.Tone.Gain : TooltipLedger.Tone.Plain,
-            PreviewText.L("买家折让", "Buyer Discount"),
-            pct > 0 ? $"-{pct}%" : PreviewText.L("无", "None"));
+        lb.Row(pct > 0 ? TooltipLedger.Tone.Gain : (pct < 0 ? TooltipLedger.Tone.Loss : TooltipLedger.Tone.Plain),
+            PreviewText.L("买家折让（含声望）", "Buyer Discount (incl. Rep)"),
+            pct > 0 ? $"-{pct}%" : (pct < 0 ? $"+{-pct}%" : PreviewText.L("无", "None")));
 
         if (slot != null && stocks != null)
         {
             ShopItemDefinition? entry = MarketRules.PoolEntry(slot, def.Id);
             if (entry != null)
             {
-                int price = MarketRules.BuyPriceAt(stocks, slot, def, content.EconomyModel, entry, buyer);
+                int price = MarketRules.BuyPriceAt(stocks, slot, def, content.EconomyModel, entry, buyer, reputeFactor);
                 if (price > 0)
                 {
                     lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("当前挂牌价", "Current Price"),
@@ -125,6 +136,30 @@ public static class WorldSystemPreviewer
         lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("未鉴定出售", "Unappraised Sell"),
             PreviewText.L("未鉴定物直接出售仅得 50% 价格", "Unappraised items sell for 50% value"));
 
+        return lb.Build();
+    }
+
+    public static string BuildBeastGardenTooltip(IContentCatalog content)
+    {
+        var g = content.BeastTamingModel?.Garden;
+        int petGain = g?.PetGain ?? 1;
+        int accompanyGain = g?.AccompanyGain ?? 5;
+        int monthlyGain = g?.MonthlyGain ?? 2;
+        int starvingLoss = g?.StarvingLoss ?? 10;
+        int closeAt = g?.CloseAt ?? 30;
+        int fondAt = g?.FondAt ?? 70;
+        int basketCap = g?.BasketCap ?? 40;
+
+        var lb = new PreviewText.LedgerBuilder(10);
+        lb.Group(PreviewText.L("灵兽园与亲密机制", "Beast Garden & Bond Rules"));
+        lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("日常抚摸", "Daily Pet"),
+            PreviewText.L($"每日 1 次（0 天 0 消耗），亲密 +{petGain}（上限 100）", $"Once per day (0d, 0 cost), Affinity +{petGain} (cap 100)"));
+        lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("陪伴照料", "Accompany"),
+            PreviewText.L($"消耗 1 日，亲密 +{accompanyGain}", $"Costs 1 day, Affinity +{accompanyGain}"));
+        lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("园中月增与门槛", "Monthly & Thresholds"),
+            PreviewText.L($"在园每月 +{monthlyGain} 亲密；{closeAt} 亲密解锁筑巢繁育，{fondAt} 亲密月产翻倍（1→2）且可渡劫", $"Garden +{monthlyGain}/mo; {closeAt} unlocks nesting, {fondAt} doubles monthly yields (1->2) & tribulation"));
+        lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("储物篮与扣减", "Basket & Penalties"),
+            PreviewText.L($"储物篮上限 {basketCap} 格（满后新产出溢出丢失）；饥饿（-{starvingLoss}）/饥伤/未解毒会扣减亲密并积怨", $"Basket cap {basketCap} (overflow lost); starvation (-{starvingLoss})/hungry-wounded/unresolved toxin reduce affinity"));
         return lb.Build();
     }
 

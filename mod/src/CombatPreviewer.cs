@@ -6,6 +6,7 @@ using Guixu.Stage.Contracts;
 using Xgame.Application.Cognition;
 using Xgame.Application.Combat;
 using Xgame.Application.Contracts;
+using Xgame.Application.World;
 using Xgame.Domain.Content;
 using Xgame.Domain.World;
 using Xgame.GodotPresentation.Navigation;
@@ -106,9 +107,39 @@ public static class CombatPreviewer
         if (view.CaptureOffered)
         {
             double hold = content.BeastTamingModel.Battle.HoldSeconds;
-            lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("御兽收服", "Beast Capture"),
-                PreviewText.L($"压至残血后读条 {hold:0.#}s 结印收服（1 HP 时成功率最高）",
-                    $"Channel {hold:0.#}s when low HP to capture (best odds at 1 HP)"));
+            string captureDetail = PreviewText.L($"压至残血后读条 {hold:0.#}s 结印收服（1 HP 时成功率最高）",
+                $"Channel {hold:0.#}s when low HP to capture (best odds at 1 HP)");
+            var capUnit = view.Session?.Units.FirstOrDefault(u => u.Team != allyTeam && u.Start.Capture?.ChanceAt != null);
+            if (capUnit?.Start.Capture?.ChanceAt is { } chanceAt)
+            {
+                int cap = Math.Max(1, capUnit.Start.VitalityCap);
+                int curHp = capUnit.Start.StartingVitality > 0 ? capUnit.Start.StartingVitality : cap;
+                int curPct = (int)Math.Round(chanceAt(curHp, cap) * 100.0);
+                int lowPct = (int)Math.Round(chanceAt(1, cap) * 100.0);
+                string contract = world != null
+                    ? (world.PlayerCharacter.Profile.CraftAptitudes.GetValueOrDefault("御兽") >= content.BeastTamingModel.CompanionAptitude
+                        ? PreviewText.L("本命灵兽", "Companion")
+                        : PreviewText.L("灵契暂从", "Bargain"))
+                    : string.Empty;
+                string contractPart = string.IsNullOrEmpty(contract) ? "" : $" · {contract}";
+                captureDetail = PreviewText.L($"当前 {curPct}% → 1 HP {lowPct}% · 读条 {hold:0.#}s{contractPart}",
+                    $"Now {curPct}% -> 1 HP {lowPct}% · {hold:0.#}s hold{contractPart}");
+            }
+            lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("御兽收服", "Beast Capture"), captureDetail);
+        }
+
+        if (world != null && setup?.Stake == Stake.Duel && world.Party?.BeastIds is { Count: > 0 } partyBeasts)
+        {
+            bool hasAlivePartyBeast = world.PlayerBeasts.Any(b => b.IsAlive && partyBeasts.Contains(b.BeastId));
+            if (hasAlivePartyBeast)
+            {
+                bool spared = PetSparing.Knows(world.PlayerCharacter, content);
+                lb.Row(spared ? TooltipLedger.Tone.Plain : TooltipLedger.Tone.Loss,
+                    PreviewText.L("灵兽战损", "Pet Stakes"),
+                    spared
+                        ? PreviewText.L("已习得护宠功法：灵兽重创将保命送回灵兽园", "Pet-Sparing active: fatal blow saves pet to Garden")
+                        : PreviewText.L("生死战中灵兽被重创过量可能永久战殁", "Lethal fight: severe overkill can permanently slay your pet"));
+            }
         }
 
         if (view.Session?.PuppetUnits.Count > 0 || setup?.Summons?.Count > 0)

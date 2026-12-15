@@ -64,6 +64,9 @@ internal static class WorldSystemPatches
         PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(BuildingRoomScene), "BuildArrayHub"),
             typeof(WorldSystemPatches), postfix: nameof(AfterBuildArrayHub));
 
+        PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(BuildingRoomScene), "BuildBeastGarden"),
+            typeof(WorldSystemPatches), postfix: nameof(AfterBuildBeastGarden));
+
         PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(AuctionHall), "RefreshCard"),
             typeof(WorldSystemPatches), postfix: nameof(AfterAuctionRefreshCard));
 
@@ -105,11 +108,17 @@ internal static class WorldSystemPatches
             var preview = new CraftingService(ctx.Content).PreviewForge(world, world.PlayerPersonId,
                 req.SlotId, recipe.ForgeClass, placed, req.Commissioned, req.Pick, req.Tool);
             var forge = ctx.Content.CraftModel.ForgeOf(recipe.CraftDiscipline) ?? ctx.Content.CraftModel.ForgeRules;
-            string tip = WorldSystemPreviewer.BuildForgeTooltip(ctx.Content, preview, placed, forge);
+            string tip = WorldSystemPreviewer.BuildForgeTooltip(ctx.Content, preview, placed, forge, recipe.CraftDiscipline);
             if (tip.Length > 0)
             {
+                string title = recipe.CraftDiscipline switch
+                {
+                    "符箓" => PreviewText.L("制符成色概率", "Talisman Odds"),
+                    "阵法" => PreviewText.L("阵法成色概率", "Array Odds"),
+                    _ => PreviewText.L("炼器成色概率", "Forge Odds")
+                };
                 note.MouseFilter = Control.MouseFilterEnum.Stop;
-                PatchUtil.SetTooltip(note, PreviewText.L("炼器成色概率", "Forge Odds"), tip, append: true);
+                PatchUtil.SetTooltip(note, title, tip, append: true);
             }
         }
         catch { }
@@ -154,6 +163,27 @@ internal static class WorldSystemPatches
                 if (GodotObject.IsInstanceValid(btn))
                 {
                     PatchUtil.SetTooltip(btn, PreviewText.L("阵法明细", "Array Mechanics"), tip, append: true);
+                }
+            }
+        }
+        catch { }
+    }
+
+    private static void AfterBuildBeastGarden(BuildingRoomScene __instance, WorldSnapshot world)
+    {
+        if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowSocialAndWorldDetails) return;
+        if (PreviewText.DisableGodotIcalls || RoomContextRef == null) return;
+        try
+        {
+            ScreenContext ctx = RoomContextRef(__instance);
+            string tip = WorldSystemPreviewer.BuildBeastGardenTooltip(ctx.Content);
+            if (string.IsNullOrEmpty(tip)) return;
+            foreach (string name in new[] { "BeastGardenRosterOpen", "BeastGardenBasketOpen" })
+            {
+                Control? ctrl = FindByName(__instance, name);
+                if (ctrl != null && GodotObject.IsInstanceValid(ctrl))
+                {
+                    PatchUtil.SetTooltip(ctrl, PreviewText.L("灵兽园机制", "Beast Garden Rules"), tip, append: true);
                 }
             }
         }
@@ -315,7 +345,13 @@ internal static class WorldSystemPatches
         if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowCraftAndTradeDetails || !shopGood) return;
         try
         {
-            string tip = WorldSystemPreviewer.BuildShopPriceTooltip(context.Content, world.PlayerCharacter, null, definition, null);
+            LocationSlotDefinition? activeSlot = null;
+            if (world.ShopStocks != null && !string.IsNullOrEmpty(world.PlayerCharacter?.LocationId))
+            {
+                var interior = context.Content.LocationInteriors.FirstOrDefault(i => i.LocationId == world.PlayerCharacter.LocationId);
+                activeSlot = interior?.Slots.FirstOrDefault(s => s.ActionList != null && s.ActionList.Contains("trade.buy") && MarketRules.ShelfEntry(world.ShopStocks, s, definition.Id) != null);
+            }
+            string tip = WorldSystemPreviewer.BuildShopPriceTooltip(context.Content, world.PlayerCharacter, activeSlot, definition, world.ShopStocks, world);
             if (!string.IsNullOrEmpty(tip))
             {
                 __result = PatchUtil.MergeTooltip(__result, tip);

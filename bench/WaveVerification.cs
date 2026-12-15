@@ -412,6 +412,15 @@ internal static class WaveVerification
         var beforeTasks = Xgame.Application.World.TaskGuidanceService.Query(world, catalog);
         assert(beforeTasks != null, "TaskGuidanceService.Query returned null");
 
+        string talTip = WorldSystemPreviewer.BuildForgeTooltip(catalog, forgePreview, Array.Empty<(string, int)>(), forge, "符箓");
+        assert(talTip.Contains("制符") || talTip.Contains("Talisman"), "BuildForgeTooltip must label discipline");
+
+        string shopRepTip = WorldSystemPreviewer.BuildShopPriceTooltip(catalog, player, null, sampleItem, null, world);
+        assert(!string.IsNullOrEmpty(shopRepTip), "BuildShopPriceTooltip with world must produce text");
+
+        string gardenTip = WorldSystemPreviewer.BuildBeastGardenTooltip(catalog);
+        assert(gardenTip.Contains("40") && gardenTip.Contains("70"), "BuildBeastGardenTooltip must document cap 40 and FondAt 70");
+
         Console.WriteLine("  PASS: All Wave 5 & V1.0.1 previewers verified.");
     }
 
