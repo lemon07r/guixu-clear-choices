@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.4 (game 1.0.2)
+
+- **v1.0.2 Pill Toxin Purge Breakdown**: Updated `BuildPillPoolTooltips` and `ToxinRuleText` (via `PillToxinRules.MonthlyDecayPartsOf`) to include `toxin_purge` from cultivation methods and gear alongside Body base decay and Spirit realm decay.
+- **Responsive Modals & Reliable Dismissal (`F7` Settings & `7×4` Foundation Guide)**:
+  - Upgraded `ClearChoicesPanel` and `FoundationComparePanel` to viewport-anchored modals with dimmed backdrop (click outside to close), `ScrollMode.Auto`, wrapping `HFlowContainer` tier bar on the Foundation Guide, `Escape` / `RightClickBack` closing, and auto-hide on `ScreenRouter.Navigate`.
+
 ## v0.3.3 (game 1.0.1)
 
 - **V1.0.1 Item Source Labels**: Added missing `ItemSourceKind` bilingual labels (`Explore`, `Monster`, `ExploreChest`, `BeastGarden`, `HomeCrafting`).

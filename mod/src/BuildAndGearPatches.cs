@@ -190,7 +190,7 @@ internal static class BuildAndGearPatches
             WorldCharacter? player = world?.PlayerCharacter;
             if (player == null) return;
 
-            var (toxinTip, pendingTip, roomTip) = BuildAndGearPreviewer.BuildPillPoolTooltips(player, ctx.Content.CultivationModel);
+            var (toxinTip, pendingTip, roomTip) = BuildAndGearPreviewer.BuildPillPoolTooltips(player, ctx.Content);
             PatchUtil.SetTooltip(PillToxinRef(__instance), PreviewText.T("丹毒"), toxinTip, append: false);
             PatchUtil.SetTooltip(PillPendingRef(__instance), PreviewText.T("待化药力"), pendingTip, append: false);
             PatchUtil.SetTooltip(PillRoomRef(__instance), PreviewText.T("药力上限"), roomTip, append: false);

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using Godot;
 using HarmonyLib;
 using Xgame.GodotPresentation.Bootstrap;
+using Xgame.GodotPresentation.Navigation;
+using Xgame.GodotPresentation.Ui;
 using Xgame.Infrastructure.Modding;
 
 namespace ClearChoices;
@@ -14,6 +16,7 @@ public static class ClearChoicesMod
     private static readonly HotkeyBinding DefaultHotkey = new(Key.F7, false, false, false, "F7");
     private static string? _cachedHotkeySpec;
     private static HotkeyBinding _cachedHotkey = DefaultHotkey;
+    private static bool _swallowRightRelease;
 
     public static string HotkeyDisplay => GetActiveHotkey().Display;
 
@@ -36,6 +39,16 @@ public static class ClearChoicesMod
             if (processMethod != null)
             {
                 harmony.Patch(processMethod, postfix: new HarmonyMethod(typeof(ClearChoicesMod), nameof(OnProcess)));
+            }
+            var rcbInput = AccessTools.Method(typeof(RightClickBack), nameof(RightClickBack._Input), new[] { typeof(InputEvent) });
+            if (rcbInput != null)
+            {
+                harmony.Patch(rcbInput, prefix: new HarmonyMethod(typeof(ClearChoicesMod), nameof(BeforeRightClickBackInput)));
+            }
+            var navMethod = AccessTools.Method(typeof(ScreenRouter), nameof(ScreenRouter.Navigate), new[] { typeof(ScreenId) });
+            if (navMethod != null)
+            {
+                harmony.Patch(navMethod, prefix: new HarmonyMethod(typeof(ClearChoicesMod), nameof(BeforeScreenNavigate)));
             }
         }
         catch (Exception ex)
@@ -157,5 +170,43 @@ public static class ClearChoicesMod
         {
             Console.WriteLine("GUIXU_CLEAR_CHOICES_TICK_ERROR: " + ex.Message);
         }
+    }
+
+    private static bool BeforeRightClickBackInput(RightClickBack __instance, InputEvent __0)
+    {
+        if (_swallowRightRelease && __0 is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: false })
+        {
+            _swallowRightRelease = false;
+            __instance.GetViewport()?.SetInputAsHandled();
+            return false;
+        }
+        if (!FoundationComparePanel.IsOpen && !ClearChoicesPanel.IsOpen)
+        {
+            return true;
+        }
+        if (__0 is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape })
+        {
+            if (FoundationComparePanel.IsOpen) FoundationComparePanel.Hide();
+            else ClearChoicesPanel.Hide();
+            __instance.GetViewport()?.SetInputAsHandled();
+            return false;
+        }
+        if (__0 is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }
+            && UiPreferences.Current.RightClickBack)
+        {
+            if (FoundationComparePanel.IsOpen) FoundationComparePanel.Hide();
+            else ClearChoicesPanel.Hide();
+            _swallowRightRelease = true;
+            __instance.GetViewport()?.SetInputAsHandled();
+            return false;
+        }
+        return true;
+    }
+
+    private static void BeforeScreenNavigate()
+    {
+        _swallowRightRelease = false;
+        FoundationComparePanel.Hide();
+        ClearChoicesPanel.Hide();
     }
 }

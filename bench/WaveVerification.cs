@@ -179,8 +179,9 @@ internal static class WaveVerification
         assert(BuildAndGearPreviewer.BuildSwiftnessExtra(catalog.CombatModel).Contains($"{catalog.CombatModel.BeastEvasionPerRealmPct:0.##}"),
             "SwiftnessExtra should show live per-realm beast evasion");
 
-        // Pill pool & toxin
-        var (toxinTip, pendingTip, roomTip) = BuildAndGearPreviewer.BuildPillPoolTooltips(player, model);
+        // Pill pool & toxin (both model-only and v1.0.2 MonthlyDecayPartsOf overload)
+        var (toxinTip, pendingTip, roomTip) = BuildAndGearPreviewer.BuildPillPoolTooltips(player, catalog);
+        var decayParts = PillToxinRules.MonthlyDecayPartsOf(player, catalog);
         int deepPct = model.InjuryModel.ToxinStageSpec(ToxinStage.Deep).AtThresholdPct;
         int illPct = model.InjuryModel.ToxinStageSpec(ToxinStage.Ill).AtThresholdPct;
         int gravePct = model.InjuryModel.ToxinStageSpec(ToxinStage.Grave).AtThresholdPct;
@@ -191,8 +192,9 @@ internal static class WaveVerification
                && !toxinTip.Contains($"{gravePct}%")
                && !toxinTip.Contains($"{fatalPct}%")
                && pendingTip.Contains(model.InjuryModel.ToxinDissolvePerDay.ToString())
-               && roomTip.Contains(PillToxinRules.ThresholdOf(player, model).ToString()),
-            $"PillPool tooltips missing live Deep/Ill rules or still showing unreachable Grave/Fatal:\n{toxinTip}\n{pendingTip}\n{roomTip}");
+               && roomTip.Contains(PillToxinRules.ThresholdOf(player, model).ToString())
+               && toxinTip.Contains(decayParts.Total.ToString()),
+            $"PillPool tooltips missing live Deep/Ill/decay rules or still showing unreachable Grave/Fatal:\n{toxinTip}\n{pendingTip}\n{roomTip}");
 
         // Puppet core scaling in BuildItemDeepDetails
         string? puppetCoreId = catalog.CombatModel.PuppetCores.FirstOrDefault();

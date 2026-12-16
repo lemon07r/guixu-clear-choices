@@ -324,12 +324,41 @@ public static class BuildAndGearPreviewer
 
     public static (string ToxinTip, string PendingTip, string RoomTip) BuildPillPoolTooltips(
         WorldCharacter player,
-        CultivationModelDefinition model)
+        CultivationModelDefinition model) =>
+        BuildPillPoolTooltips(player, model, null);
+
+    public static (string ToxinTip, string PendingTip, string RoomTip) BuildPillPoolTooltips(
+        WorldCharacter player,
+        IContentCatalog content) =>
+        BuildPillPoolTooltips(player, content.CultivationModel, content);
+
+    private static (string ToxinTip, string PendingTip, string RoomTip) BuildPillPoolTooltips(
+        WorldCharacter player,
+        CultivationModelDefinition model,
+        IContentCatalog? content)
     {
         int cap = PillToxinRules.ThresholdOf(player, model);
         int deep = PillToxinRules.StageFloor(player, model, ToxinStage.Deep);
         int ill = PillToxinRules.StageFloor(player, model, ToxinStage.Ill);
-        int decay = PillToxinRules.BodyDecayOf(player, model);
+        int bodyBase = PillToxinRules.BodyDecayOf(null, model);
+        int decayTotal;
+        string decayBreak = "";
+        if (content != null)
+        {
+            var parts = PillToxinRules.MonthlyDecayPartsOf(player, content);
+            decayTotal = parts.Total;
+            var segs = new List<string>(3) { PreviewText.L($"身体 {parts.Body}", $"Body {parts.Body}") };
+            if (parts.Spirit > 0) segs.Add(PreviewText.L($"炼神 {parts.Spirit}", $"Spirit {parts.Spirit}"));
+            if (parts.Purge > 0) segs.Add(PreviewText.L($"功法/法器 {parts.Purge}", $"Purge {parts.Purge}"));
+            if (segs.Count > 1)
+            {
+                decayBreak = $" ({string.Join(" + ", segs)})";
+            }
+        }
+        else
+        {
+            decayTotal = PillToxinRules.BodyDecayOf(player, model);
+        }
         InjuryModelDefinition injury = model.InjuryModel;
         int dissolve = injury.ToxinDissolvePerDay;
         int pending = PillPoolRules.PendingOf(player);
@@ -337,8 +366,8 @@ public static class BuildAndGearPreviewer
         int capPenalty = injury.ToxinStageSpec(ToxinStage.Ill).CapPenaltyPct;
 
         string toxinTip = PreviewText.L(
-            $"当前丹毒上限 {cap}；≥{deep} 渐深（入战减益），满 {ill} 成疾（三项上限 {capPenalty}%）。每月自然消退 {decay}。\n",
-            $"Current toxin cap {cap}; ≥{deep} Deep (combat debuff), at {ill} Ill (caps {capPenalty}%). Natural monthly decay: {decay}.\n") + ToxinRuleText(injury);
+            $"当前丹毒上限 {cap}；≥{deep} 渐深（入战减益），满 {ill} 成疾（三项上限 {capPenalty}%）。每月自散 {decayTotal}{decayBreak}。\n",
+            $"Current toxin cap {cap}; ≥{deep} Deep (combat debuff), at {ill} Ill (caps {capPenalty}%). Monthly decay: {decayTotal}{decayBreak}.\n") + ToxinRuleText(injury);
 
         string pendingTip = PreviewText.L(
             $"待化药力：{pending} 点\n常日化药：{dissolve}/日｜修炼化药：{CultivatingDissolve(injury)}/日",
@@ -360,7 +389,7 @@ public static class BuildAndGearPreviewer
         int ill = injury.ToxinStageSpec(ToxinStage.Ill).AtThresholdPct;
         int capPenalty = injury.ToxinStageSpec(ToxinStage.Ill).CapPenaltyPct;
         return PreviewText.L(
-            $"上限 {injury.ToxinThresholdBase}+{injury.ToxinThresholdPerBodyLayer}×炼体已修层（药池封顶不超过上限）；≥{deep}% 渐深，{ill}% 成疾（气血/灵力/念力上限 {capPenalty}%）；每月自然消退 {injury.ToxinBodyDecayOf(0)}+{injury.ToxinDecayPerSpiritRealm}×炼神圆满境。",
-            $"Cap: {injury.ToxinThresholdBase}+{injury.ToxinThresholdPerBodyLayer}×Body layers (pool never exceeds cap); ≥{deep}% Deep, {ill}% Ill (HP/Focus/Mind caps {capPenalty}%); natural monthly decay: {injury.ToxinBodyDecayOf(0)}+{injury.ToxinDecayPerSpiritRealm}×completed Spirit realms.");
+            $"上限 {injury.ToxinThresholdBase}+{injury.ToxinThresholdPerBodyLayer}×炼体已修层（药池封顶不超过上限）；≥{deep}% 渐深，{ill}% 成疾（气血/灵力/念力上限 {capPenalty}%）；每月自散 {injury.ToxinBodyDecayOf(0)}+{injury.ToxinDecayPerSpiritRealm}×炼神圆满境+功法/法器化毒。",
+            $"Cap: {injury.ToxinThresholdBase}+{injury.ToxinThresholdPerBodyLayer}×Body layers (pool never exceeds cap); ≥{deep}% Deep, {ill}% Ill (HP/Focus/Mind caps {capPenalty}%); monthly decay: {injury.ToxinBodyDecayOf(0)}+{injury.ToxinDecayPerSpiritRealm}×completed Spirit realms + method/gear purge.");
     }
 }

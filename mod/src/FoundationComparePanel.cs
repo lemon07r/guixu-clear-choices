@@ -12,14 +12,17 @@ namespace ClearChoices;
 internal static class FoundationComparePanel
 {
     private static CanvasLayer? _layer;
+    private static ColorRect? _backdrop;
     private static PanelContainer? _panel;
-    private static HBoxContainer? _tierBar;
+    private static HFlowContainer? _tierBar;
     private static VBoxContainer? _rowsBox;
     private static Label? _foot;
     private static CultivationModelDefinition? _model;
     private static IReadOnlyList<string>? _strokes;
     private static bool _isRootless;
     private static string _selectedTier = "下";
+
+    public static bool IsOpen => _layer != null && GodotObject.IsInstanceValid(_layer) && _layer.Visible;
 
     public static void Show(
         Node host,
@@ -44,11 +47,19 @@ internal static class FoundationComparePanel
             _selectedTier = model.BreakthroughForm.Tiers.OrderBy(t => t.MinScore).First().Name;
         }
         Rebuild();
+        if (_layer != null && GodotObject.IsInstanceValid(_layer))
+        {
+            _layer.Visible = true;
+        }
         _panel.Visible = true;
     }
 
     public static void Hide()
     {
+        if (_layer != null && GodotObject.IsInstanceValid(_layer))
+        {
+            _layer.Visible = false;
+        }
         if (_panel != null && GodotObject.IsInstanceValid(_panel))
         {
             _panel.Visible = false;
@@ -63,8 +74,25 @@ internal static class FoundationComparePanel
         }
 
         Node root = host.GetTree()?.Root ?? host;
-        var layer = new CanvasLayer { Name = "ClearChoicesFoundationGuideLayer", Layer = 141 };
+        var layer = new CanvasLayer { Name = "ClearChoicesFoundationGuideLayer", Layer = 141, Visible = false };
         root.AddChild(layer);
+
+        var backdrop = new ColorRect
+        {
+            Color = new Color(0f, 0f, 0f, 0.55f),
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+        backdrop.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        backdrop.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton mb && mb.Pressed
+                && (mb.ButtonIndex == MouseButton.Left || mb.ButtonIndex == MouseButton.Right))
+            {
+                Hide();
+                backdrop.GetViewport()?.SetInputAsHandled();
+            }
+        };
+        layer.AddChild(backdrop);
 
         var theme = new Theme { DefaultFontSize = UiType.Size(UiType.Tier.Body) };
         if (UiFonts.Body != null)
@@ -74,16 +102,21 @@ internal static class FoundationComparePanel
 
         var panel = new PanelContainer
         {
-            Visible = false,
+            Visible = true,
             Theme = theme,
             MouseFilter = Control.MouseFilterEnum.Stop,
+            ClipContents = true,
             AnchorLeft = 0.08f,
             AnchorRight = 0.92f,
-            AnchorTop = 0.08f,
-            AnchorBottom = 0.92f
+            AnchorTop = 0.07f,
+            AnchorBottom = 0.93f,
+            OffsetLeft = 0f,
+            OffsetRight = 0f,
+            OffsetTop = 0f,
+            OffsetBottom = 0f
         };
         panel.AddThemeStyleboxOverride("panel", InkSkin.SharedPanel());
-        layer.AddChild(panel);
+        backdrop.AddChild(panel);
 
         var pad = new MarginContainer();
         pad.AddThemeConstantOverride("margin_left", 32);
@@ -92,11 +125,11 @@ internal static class FoundationComparePanel
         pad.AddThemeConstantOverride("margin_bottom", 24);
         panel.AddChild(pad);
 
-        var vbox = new VBoxContainer();
+        var vbox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vbox.AddThemeConstantOverride("separation", 12);
         pad.AddChild(vbox);
 
-        var header = new HBoxContainer();
+        var header = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         header.AddThemeConstantOverride("separation", 12);
         vbox.AddChild(header);
 
@@ -104,21 +137,25 @@ internal static class FoundationComparePanel
             PreviewText.L("七大道台 × 四档筑基成色总览", "7 Foundation Platforms × 4 Quality Tiers"),
             UiType.Tier.Title, InkSkin.Rooms.Gold);
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        title.ClipText = true;
+        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         header.AddChild(title);
 
         var close = new Button
         {
             Text = "×",
             FocusMode = Control.FocusModeEnum.None,
-            CustomMinimumSize = new Vector2(44f, 44f)
+            CustomMinimumSize = new Vector2(64f, 64f),
+            TooltipText = PreviewText.L("关闭 (Esc / 点击空白处)", "Close (Esc / Click outside)")
         };
         UiType.Apply(close, UiType.Tier.Title);
         InkSkin.VenueButton(close);
         close.Pressed += Hide;
         header.AddChild(close);
 
-        var tierBar = new HBoxContainer();
-        tierBar.AddThemeConstantOverride("separation", 12);
+        var tierBar = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        tierBar.AddThemeConstantOverride("h_separation", 12);
+        tierBar.AddThemeConstantOverride("v_separation", 8);
         vbox.AddChild(tierBar);
 
         vbox.AddChild(new HSeparator());
@@ -127,7 +164,8 @@ internal static class FoundationComparePanel
         {
             SizeFlagsVertical = Control.SizeFlags.ExpandFill,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Auto
         };
         vbox.AddChild(scroll);
 
@@ -144,6 +182,7 @@ internal static class FoundationComparePanel
         vbox.AddChild(foot);
 
         _layer = layer;
+        _backdrop = backdrop;
         _panel = panel;
         _tierBar = tierBar;
         _rowsBox = rowsBox;

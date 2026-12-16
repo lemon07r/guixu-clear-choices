@@ -8,22 +8,38 @@ namespace ClearChoices;
 internal static class ClearChoicesPanel
 {
     private static CanvasLayer? _layer;
+    private static ColorRect? _backdrop;
     private static PanelContainer? _panel;
     private static VBoxContainer? _body;
+
+    public static bool IsOpen => _layer != null && GodotObject.IsInstanceValid(_layer) && _layer.Visible;
+
+    public static void Hide()
+    {
+        if (_layer != null && GodotObject.IsInstanceValid(_layer))
+        {
+            _layer.Visible = false;
+        }
+        if (_panel != null && GodotObject.IsInstanceValid(_panel))
+        {
+            _panel.Visible = false;
+        }
+    }
 
     public static void Toggle(GameBootstrap host)
     {
         EnsureBuilt(host);
-        if (_panel == null)
+        if (_layer == null || _panel == null)
         {
             return;
         }
-        if (_panel.Visible)
+        if (IsOpen)
         {
-            _panel.Visible = false;
+            Hide();
             return;
         }
         Rebuild();
+        _layer.Visible = true;
         _panel.Visible = true;
     }
 
@@ -34,8 +50,25 @@ internal static class ClearChoicesPanel
             return;
         }
 
-        var layer = new CanvasLayer { Name = "ClearChoicesLayer", Layer = 142 };
+        var layer = new CanvasLayer { Name = "ClearChoicesLayer", Layer = 142, Visible = false };
         host.AddChild(layer);
+
+        var backdrop = new ColorRect
+        {
+            Color = new Color(0f, 0f, 0f, 0.55f),
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+        backdrop.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        backdrop.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton mb && mb.Pressed
+                && (mb.ButtonIndex == MouseButton.Left || mb.ButtonIndex == MouseButton.Right))
+            {
+                Hide();
+                backdrop.GetViewport()?.SetInputAsHandled();
+            }
+        };
+        layer.AddChild(backdrop);
 
         var theme = new Theme { DefaultFontSize = UiType.Size(UiType.Tier.Body) };
         if (UiFonts.Body != null)
@@ -45,33 +78,34 @@ internal static class ClearChoicesPanel
 
         var panel = new PanelContainer
         {
-            Visible = false,
+            Visible = true,
             Theme = theme,
             MouseFilter = Control.MouseFilterEnum.Stop,
-            AnchorLeft = 0.5f,
-            AnchorRight = 0.5f,
-            AnchorTop = 0.5f,
-            AnchorBottom = 0.5f,
-            OffsetLeft = -480f,
-            OffsetRight = 480f,
-            OffsetTop = -380f,
-            OffsetBottom = 380f
+            ClipContents = true,
+            AnchorLeft = 0.16f,
+            AnchorRight = 0.84f,
+            AnchorTop = 0.08f,
+            AnchorBottom = 0.92f,
+            OffsetLeft = 0f,
+            OffsetRight = 0f,
+            OffsetTop = 0f,
+            OffsetBottom = 0f
         };
         panel.AddThemeStyleboxOverride("panel", InkSkin.SharedPanel());
-        layer.AddChild(panel);
+        backdrop.AddChild(panel);
 
         var padding = new MarginContainer();
         padding.AddThemeConstantOverride("margin_left", 36);
-        padding.AddThemeConstantOverride("margin_top", 28);
+        padding.AddThemeConstantOverride("margin_top", 24);
         padding.AddThemeConstantOverride("margin_right", 36);
-        padding.AddThemeConstantOverride("margin_bottom", 28);
+        padding.AddThemeConstantOverride("margin_bottom", 24);
         panel.AddChild(padding);
 
-        var root = new VBoxContainer();
+        var root = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         root.AddThemeConstantOverride("separation", 12);
         padding.AddChild(root);
 
-        var header = new HBoxContainer();
+        var header = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         header.AddThemeConstantOverride("separation", 12);
         root.AddChild(header);
 
@@ -79,6 +113,8 @@ internal static class ClearChoicesPanel
             "Clear Choices — Mechanical Transparency / 明示抉择 — 机制透明",
             UiType.Tier.Title, InkSkin.Rooms.Gold);
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        title.ClipText = true;
+        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         title.VerticalAlignment = VerticalAlignment.Center;
         header.AddChild(title);
 
@@ -86,17 +122,12 @@ internal static class ClearChoicesPanel
         {
             Text = "×",
             FocusMode = Control.FocusModeEnum.None,
-            CustomMinimumSize = new Vector2(48f, 48f)
+            CustomMinimumSize = new Vector2(64f, 64f),
+            TooltipText = PreviewText.L("关闭 (Esc / 点击空白处)", "Close (Esc / Click outside)")
         };
         UiType.Apply(close, UiType.Tier.Title);
         InkSkin.VenueButton(close);
-        close.Pressed += () =>
-        {
-            if (_panel != null && GodotObject.IsInstanceValid(_panel))
-            {
-                _panel.Visible = false;
-            }
-        };
+        close.Pressed += Hide;
         header.AddChild(close);
 
         root.AddChild(new HSeparator());
@@ -105,7 +136,8 @@ internal static class ClearChoicesPanel
         {
             SizeFlagsVertical = Control.SizeFlags.ExpandFill,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Auto
         };
         root.AddChild(scroll);
 
@@ -117,11 +149,14 @@ internal static class ClearChoicesPanel
         scroll.AddChild(body);
 
         root.AddChild(new HSeparator());
-        root.AddChild(MakeLabel(
+        var foot = MakeLabel(
             $"{ClearChoicesMod.HotkeyDisplay}: Toggle panel (config.json). Hover any choice, stat, or keyword for live mechanical details.",
-            UiType.Tier.Caption, InkSkin.Rooms.Muted));
+            UiType.Tier.Caption, InkSkin.Rooms.Muted);
+        foot.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        root.AddChild(foot);
 
         _layer = layer;
+        _backdrop = backdrop;
         _panel = panel;
         _body = body;
     }
