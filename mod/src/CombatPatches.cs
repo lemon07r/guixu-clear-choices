@@ -18,20 +18,23 @@ internal static class CombatPatches
     private static readonly FieldInfo? FaceoffViewField = FaceoffType != null ? AccessTools.Field(FaceoffType, "_view") : null;
     private static readonly FieldInfo? FaceoffEngageField = FaceoffType != null ? AccessTools.Field(FaceoffType, "_engage") : null;
 
-    private static readonly AccessTools.FieldRef<MethodPanel, ScreenContext>? MethodContextRef =
-        PatchUtil.SafeFieldRef<MethodPanel, ScreenContext>("_context");
-    private static readonly AccessTools.FieldRef<MethodPanel, MethodLoadoutView>? MethodViewRef =
-        PatchUtil.SafeFieldRef<MethodPanel, MethodLoadoutView>("_shownMethods");
-    private static readonly AccessTools.FieldRef<MethodPanel, string?>? MethodSubjectRef =
-        PatchUtil.SafeFieldRef<MethodPanel, string?>("_subjectId");
+    private static readonly Type? SkillTooltipType = AccessTools.TypeByName("Xgame.GodotPresentation.Ui.SkillTooltip");
 
     public static void Apply(Harmony harmony)
     {
         PatchUtil.TryPatch(harmony, FaceoffType != null ? AccessTools.Method(FaceoffType, "Build") : null,
             typeof(CombatPatches), postfix: nameof(AfterFaceoffBuild));
 
-        PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(MethodPanel), "BindSkillTooltip"),
-            typeof(CombatPatches), postfix: nameof(AfterBindSkillTooltip));
+        if (SkillTooltipType != null)
+        {
+            PatchUtil.TryPatch(harmony, AccessTools.Method(SkillTooltipType, "Bind"),
+                typeof(CombatPatches), postfix: nameof(AfterBindSkillTooltip));
+        }
+        else
+        {
+            PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(MethodPanel), "BindSkillTooltip"),
+                typeof(CombatPatches), postfix: nameof(AfterBindSkillTooltipLegacy));
+        }
     }
 
     private static void AfterFaceoffBuild(object __instance)
@@ -70,20 +73,18 @@ internal static class CombatPatches
         }
     }
 
-    private static void AfterBindSkillTooltip(MethodPanel __instance, Control control, string id)
+    private static void AfterBindSkillTooltip(Control control, ScreenContext context, WorldCharacter? person, MethodLoadoutView view, string id)
     {
         if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowCombatDetails) return;
-        if (PreviewText.DisableGodotIcalls || MethodContextRef == null || MethodViewRef == null || MethodSubjectRef == null || !GodotObject.IsInstanceValid(control)) return;
+        if (PreviewText.DisableGodotIcalls || !GodotObject.IsInstanceValid(control)) return;
         try
         {
-            ScreenContext ctx = MethodContextRef(__instance);
-            WorldSnapshot? world = ctx.GetActiveWorld();
-            string? subjectId = MethodSubjectRef(__instance);
+            WorldSnapshot? world = context.GetActiveWorld();
             // Do not expose a read-only subject's loadout effects through a skill tooltip.
-            WorldCharacter? player = subjectId == null || subjectId == world?.PlayerPersonId ? world?.PlayerCharacter : null;
-            int rank = MethodViewRef(__instance).Moves.FirstOrDefault(m => m.MethodId == id)?.CurrentRank ?? 1;
+            WorldCharacter? player = person == null || person.PersonId == world?.PlayerPersonId ? world?.PlayerCharacter : null;
+            int rank = view.Moves.FirstOrDefault(m => m.MethodId == id)?.CurrentRank ?? 1;
             CombatMethodDefinition? def = null;
-            foreach (var m in ctx.Content.CombatMethods)
+            foreach (var m in context.Content.CombatMethods)
             {
                 if (m.Id == id)
                 {
@@ -91,11 +92,28 @@ internal static class CombatPatches
                     break;
                 }
             }
-            string extra = CombatPreviewer.BuildMethodExtraTooltip(ctx.Content, player, def, rank);
+            string extra = CombatPreviewer.BuildMethodExtraTooltip(context.Content, player, def, rank);
             if (!string.IsNullOrEmpty(extra))
             {
                 control.TooltipText = PatchUtil.MergeTooltip(control.TooltipText, extra);
             }
+        }
+        catch { }
+    }
+
+    private static void AfterBindSkillTooltipLegacy(MethodPanel __instance, Control control, string id)
+    {
+        if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowCombatDetails) return;
+        if (PreviewText.DisableGodotIcalls || !GodotObject.IsInstanceValid(control)) return;
+        try
+        {
+            var ctx = AccessTools.Field(typeof(MethodPanel), "_context")?.GetValue(__instance) as ScreenContext;
+            var view = AccessTools.Field(typeof(MethodPanel), "_shownMethods")?.GetValue(__instance) as MethodLoadoutView;
+            var subjectId = AccessTools.Field(typeof(MethodPanel), "_subjectId")?.GetValue(__instance) as string;
+            if (ctx == null || view == null) return;
+            WorldSnapshot? world = ctx.GetActiveWorld();
+            WorldCharacter? player = subjectId == null || subjectId == world?.PlayerPersonId ? world?.PlayerCharacter : null;
+            AfterBindSkillTooltip(control, ctx, player, view, id);
         }
         catch { }
     }

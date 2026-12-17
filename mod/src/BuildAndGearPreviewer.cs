@@ -277,6 +277,19 @@ public static class BuildAndGearPreviewer
                     "· 阵法特例：打中回血（吸血）效果不吃阵盘品质与布阵者品阶倍率，仅按境界与阵盘品阶系数结算。",
                     "· Array Exception: on-hit leech ignores plate quality and deployer tier factor, scaling only by realm/tier factor."));
             }
+            if (mode != null && mode.WardAllyEffects.Count > 0)
+            {
+                string buffs = string.Join("，", mode.WardAllyEffects
+                    .Select(content.Effects.Find)
+                    .OfType<EffectDefinition>()
+                    .Select(e => PreviewText.T(EffectTexts.Describe(e, content.Effects, Guixu.Stage.Contracts.EffectMight.One))));
+                if (!string.IsNullOrEmpty(buffs))
+                {
+                    lines.Add(PreviewText.L(
+                        $"· 护山阵守方加成（仅攻防战生效，不用于洞府日常）：{buffs}（随阵盘品质、余存灵石及超出阵品的境界每境 -30% 折算）。",
+                        $"· Mountain Siege Defender Buffs (sieges only, not cave duels): {buffs} (scaled by plate quality, remaining stones, and -30% per realm above ward grade)."));
+                }
+            }
         }
 
         if (!shopGood && ItemInstanceAppraisal.IsVeiled(stack))

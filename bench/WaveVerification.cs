@@ -129,8 +129,10 @@ internal static class WaveVerification
             assert(enriched.Chance == basePreview.Chance, "AppendMissingChanceLines must not alter Chance");
         }
 
-        // LoreCorrectionPreviewer
-        foreach (string topicId in new[] { "learning.p_realm_lotus", "learning.p_form_tier", "learning.p_breakthrough_slots", "learning.p_realm_attr_gap", "learning.p_attributes" })
+        // LoreCorrectionPreviewer (learning.p_realm_lotus was fixed natively in v1.1.0)
+        assert(string.IsNullOrEmpty(LoreCorrectionPreviewer.GetPuppetCorrection("learning.p_realm_lotus", catalog)),
+            "learning.p_realm_lotus should no longer emit a stale correction in v1.1.0");
+        foreach (string topicId in new[] { "learning.p_form_tier", "learning.p_breakthrough_slots", "learning.p_realm_attr_gap", "learning.p_attributes" })
         {
             foreach (bool en in new[] { false, true })
             {
@@ -221,6 +223,18 @@ internal static class WaveVerification
                 $"combat_leech array details missing quality-scaling exception note:\n{arrayDetails}");
         }
 
+        // Ward array WardAllyEffects in BuildItemDeepDetails
+        ItemDefinition? wardArrayDef = catalog.Items.All.FirstOrDefault(i =>
+            i.Deployable is { DeploymentKind: "array" } d &&
+            catalog.ArrayModel.ModeOf(d.FacilityTags.FirstOrDefault() ?? "") is { } m &&
+            m.WardAllyEffects.Count > 0);
+        if (wardArrayDef != null)
+        {
+            string wardDetails = BuildAndGearPreviewer.BuildItemDeepDetails(catalog, world, wardArrayDef, new ItemStack(wardArrayDef.Id, 1), shopGood: false);
+            assert(wardDetails.Contains("护山阵守方加成") || wardDetails.Contains("Mountain Siege Defender Buffs"),
+                $"Ward array details missing WardAllyEffects note:\n{wardDetails}");
+        }
+
         Console.WriteLine($"  Live: artifact gates >{slot2}, >{slot3}; entry shares {model.StatShares.EntryShares}; talisman {string.Join("/", recast.MindByTier!)} at {recast.GapSeconds}s; " +
             $"solo Qi 1–{catalog.CombatModel.LowQiSoloMaxStage}: {catalog.CombatModel.LowQiSoloBeastVitalityScale}× HP / {catalog.CombatModel.LowQiSoloBeastDamageScale}× damage; " +
             $"untiered {string.Join("/", catalog.CombatModel.Gear!.UntieredStats!)} at {catalog.CombatModel.Gear.UntieredScale}×.");
@@ -307,6 +321,27 @@ internal static class WaveVerification
             assert(enTip.Contains("Might", StringComparison.Ordinal), $"non-spell attack should label Might in EN: {enTip}");
         }
         PreviewText.ForceEnglish = false;
+
+        // High-realm Demon Beast damage scaling (v1.1.0 BeastDamageByRealm)
+        var highBeast = catalog.BeastCatalog.Species.FirstOrDefault(s =>
+            Math.Abs(catalog.CultivationModel.BeastDamageOf(s.Realm) - 1.0) > 0.001);
+        if (highBeast != null)
+        {
+            var highBeastView = new BattleView(
+                "高境妖兽",
+                new[]
+                {
+                    new BattleActorView(player.PersonId, player.Profile.Name, 0, 100, 100, 100, 100, false, null, player),
+                    new BattleActorView("beast.high", "妖兽", 1, 500, 0, 500, 0, true, highBeast.Id)
+                },
+                Array.Empty<CombatLogEntry>(),
+                null,
+                Interactive: true,
+                Boss: false);
+            string highBeastTip = CombatPreviewer.BuildFaceoffBreakdown(catalog, world, highBeastView, 0);
+            assert(highBeastTip.Contains("高境妖兽倍率") || highBeastTip.Contains("High-Realm Beast Scaling"),
+                $"FaceoffBreakdown missing High-Realm Beast Scaling row:\n{highBeastTip}");
+        }
 
         Console.WriteLine("  PASS: BattleFaceoff breakdown & MethodPanel skill transparency.");
     }

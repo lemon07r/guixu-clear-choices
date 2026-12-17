@@ -1,10 +1,12 @@
-# Clear Choices / 明示抉择 — Outcome & Mechanic Previews / 机制透明与后果预览 (V1.0.2)
+# Clear Choices / 明示抉择 — Outcome & Mechanic Previews / 机制透明与后果预览 (V1.1.0)
 
-A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting `1.0.2`) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
+A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting `1.1.0`) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
 
 ---
 
-## Features (v0.3.4)
+## Features (v0.3.5)
+
+- **V1.1.0 Mechanics & Shared Skill Tooltips (v0.3.5):** Rebuilt for **V1.1.0**; patches shared `SkillTooltip.Bind` (covering both `MethodPanel` and `PartyPanel` move slots), surfaces High-Realm Demon Beast damage scaling (`BeastDamageByRealm`) and Mountain Siege defender ward buffs (`WardAllyEffects`), updates Clan/Sect ward and Medicine Trial notes, and retires the `learning.p_realm_lotus` correction fixed natively in V1.1.0.
 
 - **V1.0.2 Pill Toxin Purge & Responsive Modals (v0.3.4):** Live Pill Pool tooltips include `toxin_purge` (`PillToxinRules.MonthlyDecayPartsOf`) alongside Body and Spirit monthly decay; `F7` Settings and the `7×4` Foundation Guide use viewport-anchored modals with click-outside / `Escape` / right-click-back dismissal.
 - **Choice Outcome Previews**:

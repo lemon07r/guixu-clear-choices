@@ -18,11 +18,6 @@ public static class LoreCorrectionPreviewer
         CultivationModelDefinition model = content.CultivationModel;
         switch (topicId)
         {
-            case "learning.p_realm_lotus":
-                return PreviewText.L(
-                    "[明示勘误] 有灵根者在炼气各层可自由选择「气 / 体 / 神」，体/神 0 层亦可选定（无前置层数限制）。",
-                    "[Clear Choices] Rooted characters may pick Qi/Body/Spirit at each Qi Refining layer, even with 0 Body/Spirit layers.");
-
             case "learning.p_form_tier":
             case "learning.p_breakthrough_slots":
             {

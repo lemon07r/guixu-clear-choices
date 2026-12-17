@@ -67,12 +67,22 @@ public static class CombatPreviewer
 
         var foes = view.Actors.Where(a => a.Team != allyTeam).ToList();
         bool hasKnownBeast = false;
+        var beastScales = new List<(string Realm, double Scale)>();
         foreach (var foe in foes)
         {
-            if (foe.IsBeast)
+            if (!foe.IsBeast) continue;
+            hasKnownBeast = true;
+            if (!string.IsNullOrEmpty(foe.BeastSpeciesId))
             {
-                hasKnownBeast = true;
-                break;
+                BeastSpecies? sp = content.BeastCatalog.Species.FirstOrDefault(s => s.Id == foe.BeastSpeciesId);
+                if (sp != null)
+                {
+                    double dmgScale = content.CultivationModel.BeastDamageOf(sp.Realm);
+                    if (Math.Abs(dmgScale - 1.0) > 0.001 && !beastScales.Any(x => x.Realm == sp.Realm))
+                    {
+                        beastScales.Add((sp.Realm, dmgScale));
+                    }
+                }
             }
         }
 
@@ -87,6 +97,15 @@ public static class CombatPreviewer
         {
             lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("妖兽隐藏机制", "Beast Hidden Rule"),
                 BeastEvasionText(combat));
+            if (beastScales.Count > 0)
+            {
+                bool anyBuff = beastScales.Any(x => x.Scale > 1.0);
+                string desc = string.Join("；", beastScales.Select(x =>
+                    PreviewText.L($"{PreviewText.T(x.Realm)} 杀伐/道法 ×{x.Scale:0.##}",
+                        $"{PreviewText.T(x.Realm)} Might & Dao ×{x.Scale:0.##}")));
+                lb.Row(anyBuff ? TooltipLedger.Tone.Loss : TooltipLedger.Tone.Gain,
+                    PreviewText.L("高境妖兽倍率", "High-Realm Beast Scaling"), desc);
+            }
             if (combat.LowQiSoloMaxStage > 0)
             {
                 string unbuffed = combat.LowQiSoloBeastVitalityScale == 1 && combat.LowQiSoloBeastDamageScale == 1

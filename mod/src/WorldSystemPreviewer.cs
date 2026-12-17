@@ -213,6 +213,9 @@ public static class WorldSystemPreviewer
         lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("半剂试药", "Half-Dose Safety"),
             PreviewText.L("半剂药效减半；中毒时基础心境惩罚减半，实际损失可能为零。重毒仍会造成轻伤而非重伤。",
                 "Half-dose halves potency and the base mood penalty from poison; actual mood loss can be zero. Heavy poison still causes a light wound instead of a severe one."));
+        lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("成丹率递进", "Succession Odds"),
+            PreviewText.L("试药失败后，下批成丹率取「上次+10%」与「60%」较高者（上限 90%）。",
+                "Failed batches set the next batch's chance to max(prev + 10%, 60%), capped at 90%."));
         lb.Tail(PreviewText.L("未检视前不剧透药丸真实结果。", "Uninspected pill outcomes remain veiled."));
         return lb.Build();
     }
@@ -258,6 +261,18 @@ public static class WorldSystemPreviewer
                         status += PreviewText.L($" · 假设此阵可用且灵石充足，冲击{PreviewText.T(target.Id)}时雷劫基础减伤 {reduction}%",
                             $" · If this array is available to you and fully powered, base lightning mitigation is {reduction}% when advancing to {PreviewText.T(target.Id)}");
                     }
+                    if (definition.WardAllyEffects.Count > 0)
+                    {
+                        string buffs = string.Join("，", definition.WardAllyEffects
+                            .Select(content.Effects.Find)
+                            .OfType<EffectDefinition>()
+                            .Select(e => PreviewText.T(Xgame.Application.Combat.EffectTexts.Describe(e, content.Effects, Guixu.Stage.Contracts.EffectMight.One))));
+                        if (!string.IsNullOrEmpty(buffs))
+                        {
+                            status += PreviewText.L($" · 护山战守方加成：{buffs}（按品质/灵石及超品境界折算）",
+                                $" · Siege defender buffs: {buffs} (scaled by quality/stones & realm)");
+                        }
+                    }
                 }
                 lb.Row(weak ? TooltipLedger.Tone.Loss : TooltipLedger.Tone.Gain,
                     PreviewText.T(arr.Mode), status);
@@ -289,10 +304,11 @@ public static class WorldSystemPreviewer
             "Gift affinity: self-crafted items grant 3× affinity; higher-realm recipients incur realm-gap decay.");
     }
 
-    public static string BuildClanAndSocialNote()
+    public static string BuildClanAndSocialNote(IContentCatalog? content = null)
     {
+        int edge = content?.OrgRelationModel.WarRules.WardOffscreenEdge ?? 20;
         return PreviewText.L(
-            "宗门与家族机制：护族大阵最高 5 品；多情/妒忌与桃瘴易触发冲突；子嗣培育受境界/上限约束。",
-            "Clan & social: Clan Arrays cap at Tier 5; Amorousness/Jealousy/Peach Miasma trigger conflicts; child cap scales by realm.");
+            $"宗门与家族机制：护山/护族大阵随掌门或家主境界定品（最高 5 品，阵法宗门 +1），后台守方胜率 +{edge}%；多情/妒忌与桃瘴易触发冲突；子嗣培育受境界/上限约束。",
+            $"Clan & social: Sect & Clan Mountain Wards scale with leader realm (cap Tier 5, +1 for Array sects) and add +{edge}% off-screen defense odds; Amorousness/Jealousy/Peach Miasma trigger conflicts; child cap scales by realm.");
     }
 }

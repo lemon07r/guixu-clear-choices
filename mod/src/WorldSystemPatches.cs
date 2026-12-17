@@ -52,6 +52,8 @@ internal static class WorldSystemPatches
 
     private static readonly AccessTools.FieldRef<FactionPanel, VBoxContainer>? FactionOverviewRef =
         PatchUtil.SafeFieldRef<FactionPanel, VBoxContainer>("_overview");
+    private static readonly AccessTools.FieldRef<FactionPanel, ScreenContext>? FactionContextRef =
+        PatchUtil.SafeFieldRef<FactionPanel, ScreenContext>("_context");
 
     public static void Apply(Harmony harmony)
     {
@@ -334,7 +336,7 @@ internal static class WorldSystemPatches
             if (GodotObject.IsInstanceValid(ov))
             {
                 PatchUtil.SetTooltip(ov, PreviewText.L("宗门与家族", "Clan & Social"),
-                    WorldSystemPreviewer.BuildClanAndSocialNote(), append: true);
+                    WorldSystemPreviewer.BuildClanAndSocialNote(FactionContextRef?.Invoke(__instance)?.Content), append: true);
             }
         }
         catch { }

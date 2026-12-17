@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.5 (game 1.1.0)
+
+- **v1.1.0 Compatibility & Rebuild**: Rebuilt against game **v1.1.0** (`WorldCharacter` constructor ABI update) and bumped `gameVersion` to `1.1.0`.
+- **Shared `SkillTooltip.Bind` Patching**: Switched `CombatPatches` from `MethodPanel.BindSkillTooltip` to v1.1.0's shared `SkillTooltip.Bind` (extending scaling/cost/summon/reaction details to `PartyPanel` move slots while keeping the read-only privacy guard).
+- **v1.1.0 Hidden Mechanics Surfaced**:
+  - Added High-Realm Demon Beast damage scaling (`CultivationModelDefinition.BeastDamageByRealm`, e.g., Golden Core+ `×1.15` Might & Dao) to `BattleFaceoff` breakdown.
+  - Added Mountain Siege defender ward combat buffs (`ArrayModeDefinition.WardAllyEffects`) to `array.cave_ward` item details and local array tooltips.
+  - Updated `BuildClanAndSocialNote` for v1.1.0 Sect & Clan ward tier scaling and `OrgWarDefinition.WardOffscreenEdge` (`+20%`), and added v1.1.0 Medicine Trial failed-batch odds progression to `BuildMedicineTrialTooltip`.
+- **Stale Lore Correction Removed**: Removed the `learning.p_realm_lotus` puppet correction now that vanilla v1.1.0 fixed that answer directly.
+
 ## v0.3.4 (game 1.0.2)
 
 - **v1.0.2 Pill Toxin Purge Breakdown**: Updated `BuildPillPoolTooltips` and `ToxinRuleText` (via `PillToxinRules.MonthlyDecayPartsOf`) to include `toxin_purge` from cultivation methods and gear alongside Body base decay and Spirit realm decay.
