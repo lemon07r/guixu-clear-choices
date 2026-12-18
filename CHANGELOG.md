@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.6 (game 1.1.0)
+
+- **Method Trade-off Previews**: Added `MethodTrade` / `PracticeTradeRules` details to cultivation method book tooltips (yield modifier, `AnyField` realm-matched virtual pool, 360-day lifespan / Mood / indelible Karma tolls, and cumulative seclusion days).
+- **Exact Karma Tribulation Scaling**: Surfaced exact permille Karma lightning aggravation (`CultivationService.KarmaWeightAheadPermille` + demonic reduction) in `BuildBreakthroughPrepNotes`.
+- **Live Array Falloff**: Replaced the hardcoded `-30%` realm falloff in Mountain Siege ward tooltips with live `ArrayModel.Battle.RealmFalloffPct`.
+
 ## v0.3.5 (game 1.1.0)
 
 - **v1.1.0 Compatibility & Rebuild**: Rebuilt against game **v1.1.0** (`WorldCharacter` constructor ABI update) and bumped `gameVersion` to `1.1.0`.

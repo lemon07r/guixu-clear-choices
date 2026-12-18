@@ -568,6 +568,17 @@ public static class ProgressionPreviewer
                     "Failure severity floors at 2 (Severe) here; mitigations cannot lower it to 1"));
         }
 
+        // Exact Karma tribulation lightning aggravation (permille scaling in v1.1.0)
+        int karmaPermille = CultivationService.KarmaWeightAheadPermille(player, model);
+        if (karmaPermille > 0)
+        {
+            string pctText = TribulationModelDefinition.FormatPermillePct(karmaPermille);
+            bool demon = DemonCultivators.Is(player);
+            lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("业力引劫", "Karma Tribulation"),
+                PreviewText.L($"当前业力 {player.Karma} → 下次渡劫每道雷 +{pctText}% 伤害" + (demon ? "（魔修业力折减已计入）" : ""),
+                    $"Current Karma {player.Karma} -> +{pctText}% lightning damage per bolt" + (demon ? " (demonic reduction applied)" : "")));
+        }
+
         return lb.Build();
     }
 

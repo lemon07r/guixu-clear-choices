@@ -285,11 +285,42 @@ public static class BuildAndGearPreviewer
                     .Select(e => PreviewText.T(EffectTexts.Describe(e, content.Effects, Guixu.Stage.Contracts.EffectMight.One))));
                 if (!string.IsNullOrEmpty(buffs))
                 {
+                    int falloff = content.ArrayModel.Battle?.RealmFalloffPct ?? 30;
                     lines.Add(PreviewText.L(
-                        $"· 护山阵守方加成（仅攻防战生效，不用于洞府日常）：{buffs}（随阵盘品质、余存灵石及超出阵品的境界每境 -30% 折算）。",
-                        $"· Mountain Siege Defender Buffs (sieges only, not cave duels): {buffs} (scaled by plate quality, remaining stones, and -30% per realm above ward grade)."));
+                        $"· 护山阵守方加成（仅攻防战生效，不用于洞府日常）：{buffs}（随阵盘品质、余存灵石及超出阵品的境界每境 -{falloff}% 折算）。",
+                        $"· Mountain Siege Defender Buffs (sieges only, not cave duels): {buffs} (scaled by plate quality, remaining stones, and -{falloff}% per realm above ward grade)."));
                 }
             }
+        }
+
+        if (def.Knowledge?.MethodId is { Length: > 0 } methodId
+            && content.CultivationMethods.Find(methodId) is { Trade: { } trade } method)
+        {
+            string yieldText = trade.YieldPct != 0
+                ? PreviewText.L($"修炼进境 {PreviewText.Signed(trade.YieldPct)}%", $"Cultivation progress {PreviewText.Signed(trade.YieldPct)}%")
+                : PreviewText.L("无进境倍率修正", "No progress modifier");
+            string fieldText = trade.AnyField
+                ? PreviewText.L("；无视本地灵地且不耗当地灵气（固定按本境相称灵地池结算）", "; ignores local Spirit Land & drains 0 local Qi (uses realm-matched pool)")
+                : "";
+            string tollText = "";
+            if (trade.Toll != null && trade.EveryDays > 0)
+            {
+                tollText = trade.Toll.Kind switch
+                {
+                    MethodToll.LifespanDays => PreviewText.L($"；每正修 {trade.EveryDays} 日折寿 {trade.Toll.Amount} 日（满 {PracticeTradeRules.LifespanDaysPerYear} 日扣 1 年天年）",
+                        $"; every {trade.EveryDays} seclusion days costs {trade.Toll.Amount} lifespan days ({PracticeTradeRules.LifespanDaysPerYear}d = 1 yr)"),
+                    MethodToll.Mood => PreviewText.L($"；每正修 {trade.EveryDays} 日心境 -{trade.Toll.Amount}",
+                        $"; every {trade.EveryDays} seclusion days reduces State of Mind by {trade.Toll.Amount}"),
+                    MethodToll.Karma => PreviewText.L($"；每正修 {trade.EveryDays} 日记 {trade.Toll.Amount} 点不可消业力（无苦主可还）",
+                        $"; every {trade.EveryDays} seclusion days adds {trade.Toll.Amount} indelible Karma"),
+                    _ => ""
+                };
+            }
+            string daysNote = player != null
+                ? PreviewText.L($"；当前已累计正修 {PracticeTradeRules.DaysOf(player, method.Id)} 日（仅主动闭关正修计入，旁带/双修等不触发代价）",
+                    $"; cumulative seclusion days: {PracticeTradeRules.DaysOf(player, method.Id)} (applies only to active seclusion; incidental cross-training incurs 0 toll)")
+                : PreviewText.L("；仅主动闭关正修计入累计天数与代价，出关不重置", " (tracks cumulative days in active seclusion only; persists across retreats)");
+            lines.Add(PreviewText.L("· 功法取舍：", "· Method Trade-off: ") + yieldText + fieldText + tollText + daysNote + ".");
         }
 
         if (!shopGood && ItemInstanceAppraisal.IsVeiled(stack))
