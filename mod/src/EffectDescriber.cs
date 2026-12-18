@@ -359,6 +359,39 @@ public static class EffectDescriber
                     }
                     break;
                 }
+                case EffectType.RelationEstablish:
+                case EffectType.RelationRelease:
+                {
+                    // Mirrors EffectSettlementService.ApplyRelation: subject = personId (or the event cast);
+                    // without otherPersonId the pair is player→subject, with it subject→other. The tie kind is
+                    // written from the "from" side (mentor = from is to's mentor); reverse swaps the pair and
+                    // both only adds the mirrored edge for one-way ties.
+                    bool establish = eff.Type == EffectType.RelationEstablish;
+                    bool paired = !string.IsNullOrEmpty(eff.OtherPersonId);
+                    string subjectId = !string.IsNullOrEmpty(eff.PersonId) ? eff.PersonId : (cast?.PersonId ?? "");
+                    string fromId = paired ? subjectId : player.PersonId;
+                    string toId = paired ? eff.OtherPersonId : subjectId;
+                    if (eff.Direction == AppointedTieDefinition.DirReverse)
+                    {
+                        (fromId, toId) = (toId, fromId);
+                    }
+                    bool mutual = eff.Direction == AppointedTieDefinition.DirBoth && AppointedTieDefinition.IsOneWay(eff.Scope);
+                    string NameFor(string pid) => string.Equals(pid, player.PersonId, StringComparison.Ordinal)
+                        ? PreviewText.L("你", "You")
+                        : (world.PersonById(pid) is WorldCharacter p ? PreviewText.NpcName(p.Profile.Name) : pid);
+                    string roleZh = AppointedTieDefinition.Labels.FirstOrDefault(row => row.Key == eff.Scope).Label ?? "";
+                    string role = roleZh.Length > 0 ? PreviewText.T(roleZh) : eff.Scope;
+                    string desc = string.IsNullOrEmpty(fromId) || string.IsNullOrEmpty(toId)
+                        ? role
+                        : PreviewText.L(
+                            $"{NameFor(fromId)}{(mutual ? " ↔ " : " → ")}{NameFor(toId)}：{role}",
+                            $"{NameFor(fromId)}{(mutual ? " ↔ " : " → ")}{NameFor(toId)}: {role}");
+                    entries.Add(new PreviewEntry(
+                        establish ? TooltipLedger.Tone.Gain : TooltipLedger.Tone.Loss,
+                        establish ? PreviewText.L("立下名分", "Establish Tie") : PreviewText.L("解除名分", "Release Tie"),
+                        desc));
+                    break;
+                }
             }
         }
 

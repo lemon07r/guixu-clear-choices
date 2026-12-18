@@ -7,10 +7,12 @@ using Xgame.Application.Combat;
 using Xgame.Application.Contracts;
 using Xgame.Application.Cultivation;
 using Xgame.Application.Crafting;
+using Xgame.Application.Effects;
 using Xgame.Application.Items;
 using Xgame.Application.World;
 using Xgame.Domain.Content;
 using Xgame.Domain.Cultivation;
+using Xgame.Domain.Society;
 using Xgame.Domain.World;
 using Xgame.GodotPresentation.Navigation;
 using Xgame.GodotPresentation.Ui;
@@ -27,6 +29,7 @@ internal static class WaveVerification
         VerifyWave3(catalog, world, assert);
         VerifyWave4(catalog, world, assert);
         VerifyWave5(catalog, world, assert);
+        VerifyGame111(catalog, world, assert);
         VerifyConfigAndZeroMutation(catalog, world, assert);
     }
 
@@ -339,7 +342,7 @@ internal static class WaveVerification
                 Interactive: true,
                 Boss: false);
             string highBeastTip = CombatPreviewer.BuildFaceoffBreakdown(catalog, world, highBeastView, 0);
-            assert(highBeastTip.Contains("高境妖兽倍率") || highBeastTip.Contains("High-Realm Beast Scaling"),
+            assert(highBeastTip.Contains("高境/野生妖兽倍率") || highBeastTip.Contains("High-Realm / Wild Beast Scaling"),
                 $"FaceoffBreakdown missing High-Realm Beast Scaling row:\n{highBeastTip}");
         }
 
@@ -459,6 +462,126 @@ internal static class WaveVerification
         assert(gardenTip.Contains("40") && gardenTip.Contains("70"), "BuildBeastGardenTooltip must document cap 40 and FondAt 70");
 
         Console.WriteLine("  PASS: All Wave 5 & V1.0.1 previewers verified.");
+    }
+
+    private static void VerifyGame111(JsonContentCatalog catalog, WorldSnapshot world, Action<bool, string> assert)
+    {
+        Console.WriteLine("\n=== [12b] Game 1.1.1: Wild Beasts, Tie Effects, Raw Cores, Trough Pills, Residence Pool, Form Lifespan ===");
+        PreviewText.ForceEnglish = false;
+        var model = catalog.CultivationModel;
+        var player = world.PlayerCharacter;
+
+        // Wild-only beast overrides: derive the expected multipliers from the engine's own combatant builder.
+        string wildRealm = model.WildBeastVitalityByRealm.Keys.First();
+        var baseSpecies = catalog.BeastCatalog.Species.FirstOrDefault(s => s.Realm == wildRealm) ?? catalog.BeastCatalog.Species.First();
+        var species = baseSpecies with { Realm = wildRealm };
+        var wildUnit = BeastCombatRules.ToCombatant(species, species.MinStage, model, wild: true);
+        var petUnit = BeastCombatRules.ToCombatant(species, species.MinStage, model, wild: false);
+        double vit = model.WildBeastVitalityOf(wildRealm), dmg = model.WildBeastDamageOf(wildRealm);
+        double guard = model.WildBeastGuardOf(wildRealm), resist = model.WildBeastStatusResistOf(wildRealm);
+        assert(Math.Abs((double)wildUnit.VitalityCap / petUnit.VitalityCap - vit) < 0.01
+               && Math.Abs(wildUnit.Realm!.Attack / petUnit.Realm!.Attack - dmg / model.BeastDamageOf(wildRealm)) < 0.01
+               && Math.Abs(wildUnit.Realm!.BodyDefense - petUnit.Realm!.BodyDefense - (guard - model.BeastGuardOf(wildRealm))) < 0.01
+               && Math.Abs(wildUnit.Realm!.StatusResist - petUnit.Realm!.StatusResist - (resist - model.BeastStatusResistOf(wildRealm))) < 0.01
+               && vit > 1.0,
+            $"Engine wild/contracted split for {wildRealm} no longer matches wildBeast*ByRealm (vit {wildUnit.VitalityCap}/{petUnit.VitalityCap})");
+        BattleView FoeView(string foeId, WorldCharacter? person = null) => new BattleView("野兽", new[]
+            {
+                new BattleActorView(player.PersonId, player.Profile.Name, 0, 100, 100, 100, 100, false, null, player),
+                new BattleActorView(foeId, "妖兽", 1, 500, 0, 500, 0, true, species.Id, person) { CombatRealm = wildRealm }
+            }, Array.Empty<CombatLogEntry>(), null, Interactive: true);
+        string wildTip = CombatPreviewer.BuildFaceoffBreakdown(catalog, world, FoeView("beast.wild.test"), 0);
+        assert(wildTip.Contains($"野生{wildRealm}") && wildTip.Contains($"气血额外 ×{vit:0.##}") && wildTip.Contains($"杀伐/道法 ×{dmg:0.##}")
+               && wildTip.Contains($"御伐/御法 {guard:0.#}") && wildTip.Contains($"状态抗性 {resist:0.#}"),
+            $"Wild {wildRealm} foe should show wild-only overrides:\n{wildTip}");
+        var petWorld = world with
+        {
+            Beasts = new[] { new BeastCompanion("beast.pet.test", species.Id, "灵宠", "npc.owner.test", wildRealm, species.MinStage, BeastContract.Companion, world.CurrentDate) }
+        };
+        string petTip = CombatPreviewer.BuildFaceoffBreakdown(catalog, petWorld, FoeView("beast.pet.test"), 0);
+        double petDmg = model.BeastDamageOf(wildRealm);
+        assert(!petTip.Contains($"野生{wildRealm}") && !petTip.Contains("契约灵宠不受此加成") && (Math.Abs(petDmg - 1.0) < 0.001 || petTip.Contains($"{wildRealm} 杀伐/道法 ×{petDmg:0.##}")),
+            $"Contracted (roster) {wildRealm} foe must not get wild overrides:\n{petTip}");
+
+        var awakened = player with { PersonId = "beast.awakened.test", Realm = wildRealm, BeastSpeciesId = species.Id };
+        string awakenedTip = CombatPreviewer.BuildFaceoffBreakdown(catalog, world, FoeView(awakened.PersonId, awakened), 0);
+        assert(awakenedTip.Contains("妖兽隐藏机制") && !awakenedTip.Contains("高境/野生妖兽倍率"),
+            $"Awakened characters keep beast evasion but do not use beast stat scaling:\n{awakenedTip}");
+
+        // Tie effects: compare preview direction with the edges EffectSettlementService actually writes.
+        var npcs = world.Characters.Where(c => c.IsAlive && c.PersonId != player.PersonId && !c.IsAwakenedBeast).Take(2).ToArray();
+        assert(npcs.Length == 2, "Need two living NPCs for tie-effect checks");
+        if (npcs.Length == 2)
+        {
+            string NameOf(string id) => id == player.PersonId ? "你" : PreviewText.NpcName(world.PersonById(id)!.Profile.Name);
+            var settle = new EffectSettlementService(catalog);
+            var cases = new[]
+            {
+                new EffectInstruction(EffectType.RelationEstablish, Scope: "admirer", PersonId: npcs[0].PersonId),
+                new EffectInstruction(EffectType.RelationEstablish, Scope: "admirer", PersonId: npcs[0].PersonId, Direction: "reverse"),
+                new EffectInstruction(EffectType.RelationEstablish, Scope: "admirer", PersonId: npcs[0].PersonId, OtherPersonId: npcs[1].PersonId),
+                new EffectInstruction(EffectType.RelationEstablish, Scope: "admirer", PersonId: npcs[0].PersonId, OtherPersonId: npcs[1].PersonId, Direction: "reverse"),
+                new EffectInstruction(EffectType.RelationEstablish, Scope: "admirer", PersonId: npcs[0].PersonId, OtherPersonId: npcs[1].PersonId, Direction: "both"),
+            };
+            var before = (world.RelationKinds ?? Array.Empty<RelationKindEdge>())
+                .Where(e => e.Kind == RelationKind.Admiration).Select(e => (e.FromId, e.ToId)).ToHashSet();
+            foreach (var eff in cases)
+            {
+                var outcome = settle.Apply(world, player.PersonId, new[] { eff });
+                var added = (outcome.World.RelationKinds ?? Array.Empty<RelationKindEdge>())
+                    .Where(e => e.Kind == RelationKind.Admiration).Select(e => (e.FromId, e.ToId))
+                    .Where(e => !before.Contains(e)).ToArray();
+                string expected = added.Length == 2
+                    ? $"{NameOf(added[0].FromId)} ↔ {NameOf(added[0].ToId)}"
+                    : added.Length == 1 ? $"{NameOf(added[0].FromId)} → {NameOf(added[0].ToId)}" : "<none>";
+                var entry = EffectDescriber.DescribeEffects(world, catalog, new[] { eff }, null, null, null, null, true, false)
+                    .FirstOrDefault(e => e.Label == "立下名分");
+                string role = AppointedTieDefinition.Labels.First(r => r.Key == "admirer").Label;
+                bool mutualMatch = added.Length == 2 && entry != null
+                    && (entry.Value == $"{NameOf(added[0].FromId)} ↔ {NameOf(added[0].ToId)}：{role}"
+                        || entry.Value == $"{NameOf(added[0].ToId)} ↔ {NameOf(added[0].FromId)}：{role}");
+                assert(outcome.AllApplied && added.Length > 0 && (mutualMatch || entry?.Value == $"{expected}：{role}"),
+                    $"Tie preview for dir='{eff.Direction}' other='{eff.OtherPersonId}' should be '{expected}：{role}' but was '{entry?.Value}' (applied={outcome.AllApplied}, lines={string.Join(" / ", outcome.Lines)})");
+            }
+        }
+
+        // Raw beast cores: note only on consumable cores, at the catalog's per-tier rate.
+        var cores = catalog.Items.All.Where(i => i.Subcategory == EffectCatalogDefinition.RawBeastCoreSubcategory).ToArray();
+        foreach (var core in cores)
+        {
+            bool eats = (core.Use?.EffectIds ?? Array.Empty<string>()).Select(catalog.Effects.Find).Any(e => e?.Kind == "cultivation_progress");
+            string coreTip = BuildAndGearPreviewer.BuildItemDeepDetails(catalog, world, core, new ItemStack(core.Id, 1), shopGood: false);
+            int pct = catalog.Effects.RawBeastCorePctFor(core.Tier);
+            assert(eats ? coreTip.Contains($"同价丹药的 {pct}%") : !coreTip.Contains("妖丹生吞"),
+                $"Raw core note wrong for {core.Id} (tier {core.Tier}, pct {pct}, eats {eats}):\n{coreTip}");
+        }
+        assert(cores.Any(c => c.Tier == 5) && catalog.Effects.RawBeastCorePctFor(5) == 100 && catalog.Effects.RawBeastCorePctFor(3) == catalog.Effects.RawBeastCorePct,
+            "1.1.1 raw core tiers: tier 5 should be 100%, lower tiers the base rawBeastCorePct");
+
+        // Trough pills: text documents BeastCareService.CanEatBeastPill = 1 <= tier <= max(2, realm rank).
+        string gardenTip = WorldSystemPreviewer.BuildBeastGardenTooltip(catalog);
+        assert(gardenTip.Contains("max(2") && gardenTip.Contains("默认每月")
+               && Xgame.Application.Beasts.BeastCareService.CanEatBeastPill(2, 1) && !Xgame.Application.Beasts.BeastCareService.CanEatBeastPill(3, 2)
+               && Xgame.Application.Beasts.BeastCareService.CanEatBeastPill(3, 3) && !Xgame.Application.Beasts.BeastCareService.CanEatBeastPill(0, 3),
+            $"Trough pill rule drifted from BeastCareService.CanEatBeastPill:\n{gardenTip}");
+
+        // Residence pool: additive percentage points on the live base draw/regen rates.
+        string clanNote = WorldSystemPreviewer.BuildClanAndSocialNote(catalog);
+        assert(clanNote.Contains($"各加 {catalog.ClanModel.ResidencePoolRateStepPct} 个百分点")
+               && clanNote.Contains($"基础 {model.MonthlyDrawRate * 100:0.#}%") && clanNote.Contains($"基础 {model.MonthlyRecoveryRate * 100:0.#}%"),
+            $"Clan note missing residence pool step on live base rates:\n{clanNote}");
+
+        // Breakthrough form: 1.1.1 zeroed every tier's lifespanPct, so the gloss must not promise lifespan.
+        string formGloss = LoreCorrectionPreviewer.CorrectTermGloss("突破成色", "old", model);
+        var lifespanModel = model with
+        {
+            BreakthroughForm = model.BreakthroughForm with { Tiers = model.BreakthroughForm.Tiers.Select(t => t with { LifespanPct = 5 }).ToList() }
+        };
+        assert(model.BreakthroughForm.Tiers.All(t => t.LifespanPct == 0) && !formGloss.Contains("寿元")
+               && LoreCorrectionPreviewer.CorrectTermGloss("突破成色", "old", lifespanModel).Contains("寿元"),
+            $"Form gloss lifespan wording does not follow lifespanPct:\n{formGloss}");
+
+        Console.WriteLine("  PASS: Wild vs contracted beasts, tie direction vs settlement, raw cores, trough pills, residence pool, form lifespan.");
     }
 
     private static void VerifyConfigAndZeroMutation(JsonContentCatalog catalog, WorldSnapshot world, Action<bool, string> assert)

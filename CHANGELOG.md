@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.7 (game 1.1.1)
+
+- **v1.1.1 Compatibility**: Rebuilt against game **v1.1.1** and bumped `gameVersion` to `1.1.1`.
+- **Wild vs Contracted Beasts**: `BattleFaceoff` now separates wild foes from roster (contracted) beasts the way `BeastCombatRules.ToCombatant` does, and lists the new wild-only `wildBeast*ByRealm` overrides (e.g. wild Primordial Spirit beasts: HP extra ×1.4, Might & Dao ×1.4, Phys/Spell Def 120, Status Resist 160); contracted pets keep the normal `BeastDamageByRealm` row. Uses the actor's live `CombatRealm`.
+- **Tie Effect Previews**: New `RelationEstablish` / `RelationRelease` event effects show who holds which tie toward whom (`A → B: Master`, `A ↔ B` for mutual one-way ties), matching `EffectSettlementService` actor and `forward` / `reverse` / `both` direction rules.
+- **Raw Beast Cores**: Consumable beast cores note their `rawBeastCorePctByTier` rate versus an equal-value pill (v1.1.1: Primordial Spirit cores now 100%, others 50%).
+- **Beast Trough Pills**: Beast Garden tooltip documents v1.1.1 monthly auto-feeding (on by default, per-beast toggle, highest tier ≤ max(2, realm rank), lower-tier pills yield at their own tier's rate, capped by remaining stage cultivation).
+- **Ancestral Residence Pool**: Clan note shows the residence bonus (+5 percentage points per level) on the live base spirit-pool draw and regen rates.
+- **Breakthrough Form Lifespan**: `突破成色` gloss and lifespan fortune notes no longer claim form tiers raise lifespan (v1.1.1 set every tier's `lifespanPct` to 0); the gloss restores the wording automatically if content re-enables it.
+
 ## v0.3.6 (game 1.1.0)
 
 - **Method Trade-off Previews**: Added `MethodTrade` / `PracticeTradeRules` details to cultivation method book tooltips (yield modifier, `AnyField` realm-matched virtual pool, 360-day lifespan / Mood / indelible Karma tolls, and cumulative seclusion days).

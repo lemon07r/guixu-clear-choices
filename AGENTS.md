@@ -12,7 +12,7 @@ Concise guide for coding agents working in this repository.
   - `ClearChoicesPanel.cs` — `F7` scrollable InkSkin settings modal (`CanvasLayer` 142).
   - `PatchUtil.cs` & `LiveContext.cs` — Safe Harmony patch/field-ref helpers, tooltip merging, and live `ScreenContext` / `WorldSnapshot` lookup.
   - `PreviewText.cs` — Safe bilingual ZH/EN helpers (`DisableGodotIcalls` for headless bench) and `LedgerBuilder` (`TooltipLedger` wrapper).
-  - `EffectDescriber.cs` — Pure read-only interpreter for all 29 `EffectType` values, `LootContainerDefinition`, and `SettlementOwner`.
+  - `EffectDescriber.cs` — Pure read-only interpreter for all 31 `EffectType` values (including establishing and releasing ties), `LootContainerDefinition`, and `SettlementOwner`.
   - `RoadEventPreviewer.cs` — Pure previewer for `PendingChoiceEvent` (`road.*`, `travel_encounter`, `realm_form`, door/visitor choices).
   - `MainlinePreviewer.cs` — Pure previewer for `recall:*` and guarded zero-mutation dry-run (`MainlineService.Act` / `RootlessMainlineService.Act` + `WorldSnapshot` diff).
   - `ChoiceTooltipPatches.cs` — Harmony postfixes on `EventPromptFactory.Choice`, `EventScrollPanel.Fill`, `MainlineDialoguePanel.Continue`, `InteractionPanel.ShowDoor`.

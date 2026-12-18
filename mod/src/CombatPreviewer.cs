@@ -29,6 +29,13 @@ public static class CombatPreviewer
         $"妖兽作为守方额外获得 {combat.BeastEvasionPct:+0.##;-0.##;0}% 闪避，每高于对手一大境再增加 {combat.BeastEvasionPerRealmPct:0.##} 个百分点",
         $"Defending beasts get {combat.BeastEvasionPct:+0.##;-0.##;0}% evasion, plus {combat.BeastEvasionPerRealmPct:0.##} percentage points per realm above the attacker");
 
+    private static bool IsWildOverride(CultivationModelDefinition model, string realm, bool isWild,
+        double vitScale, double dmgScale, double guard, double resist) =>
+        isWild && (Math.Abs(vitScale - 1.0) > 0.001
+            || Math.Abs(dmgScale - model.BeastDamageOf(realm)) > 0.001
+            || Math.Abs(guard - model.BeastGuardOf(realm)) > 0.001
+            || Math.Abs(resist - model.BeastStatusResistOf(realm)) > 0.001);
+
     public static string BuildFaceoffBreakdown(
         IContentCatalog content,
         WorldSnapshot? world,
@@ -67,21 +74,31 @@ public static class CombatPreviewer
 
         var foes = view.Actors.Where(a => a.Team != allyTeam).ToList();
         bool hasKnownBeast = false;
-        var beastScales = new List<(string Realm, double Scale)>();
+        var beastScales = new List<(string Realm, bool IsWild, double VitScale, double DmgScale, double Guard, double Resist)>();
+        var model = content.CultivationModel;
         foreach (var foe in foes)
         {
             if (!foe.IsBeast) continue;
             hasKnownBeast = true;
-            if (!string.IsNullOrEmpty(foe.BeastSpeciesId))
+            // Awakened characters retain beast evasion, but CombatService builds their stats as people.
+            if (foe.Person is { IsAwakenedBeast: true }) continue;
+            BeastSpecies? sp = !string.IsNullOrEmpty(foe.BeastSpeciesId)
+                ? content.BeastCatalog.Species.FirstOrDefault(s => s.Id == foe.BeastSpeciesId)
+                : null;
+            string? realm = !string.IsNullOrEmpty(foe.CombatRealm) ? foe.CombatRealm : sp?.Realm;
+            if (!string.IsNullOrEmpty(realm))
             {
-                BeastSpecies? sp = content.BeastCatalog.Species.FirstOrDefault(s => s.Id == foe.BeastSpeciesId);
-                if (sp != null)
+                // BeastCombatRules.ToCombatant(BeastCompanion, ...) is the only wild: false path and stamps
+                // PersonId = BeastId, so any roster beast (player- or NPC-owned) fights as contracted.
+                bool isWild = world == null || !world.BeastRoster.Any(b => string.Equals(b.BeastId, foe.PersonId, StringComparison.Ordinal));
+                double vitScale = isWild ? model.WildBeastVitalityOf(realm) : 1.0;
+                double dmgScale = isWild ? model.WildBeastDamageOf(realm) : model.BeastDamageOf(realm);
+                double guard = isWild ? model.WildBeastGuardOf(realm) : model.BeastGuardOf(realm);
+                double resist = isWild ? model.WildBeastStatusResistOf(realm) : model.BeastStatusResistOf(realm);
+                if ((Math.Abs(dmgScale - 1.0) > 0.001 || IsWildOverride(model, realm, isWild, vitScale, dmgScale, guard, resist))
+                    && !beastScales.Any(x => x.Realm == realm && x.IsWild == isWild))
                 {
-                    double dmgScale = content.CultivationModel.BeastDamageOf(sp.Realm);
-                    if (Math.Abs(dmgScale - 1.0) > 0.001 && !beastScales.Any(x => x.Realm == sp.Realm))
-                    {
-                        beastScales.Add((sp.Realm, dmgScale));
-                    }
+                    beastScales.Add((realm, isWild, vitScale, dmgScale, guard, resist));
                 }
             }
         }
@@ -99,12 +116,25 @@ public static class CombatPreviewer
                 BeastEvasionText(combat));
             if (beastScales.Count > 0)
             {
-                bool anyBuff = beastScales.Any(x => x.Scale > 1.0);
+                bool anyBuff = beastScales.Any(x => x.DmgScale > 1.0 || x.VitScale > 1.0);
                 string desc = string.Join("；", beastScales.Select(x =>
-                    PreviewText.L($"{PreviewText.T(x.Realm)} 杀伐/道法 ×{x.Scale:0.##}",
-                        $"{PreviewText.T(x.Realm)} Might & Dao ×{x.Scale:0.##}")));
+                {
+                    string rName = PreviewText.T(x.Realm);
+                    if (!IsWildOverride(model, x.Realm, x.IsWild, x.VitScale, x.DmgScale, x.Guard, x.Resist))
+                    {
+                        return PreviewText.L($"{rName} 杀伐/道法 ×{x.DmgScale:0.##}", $"{rName} Might & Dao ×{x.DmgScale:0.##}");
+                    }
+                    // Wild-only overrides (cultivation_model wildBeast*ByRealm) do not apply to contracted pets.
+                    var parts = new List<string>();
+                    if (Math.Abs(x.VitScale - 1.0) > 0.001) parts.Add(PreviewText.L($"气血额外 ×{x.VitScale:0.##}", $"HP extra ×{x.VitScale:0.##}"));
+                    if (Math.Abs(x.DmgScale - 1.0) > 0.001) parts.Add(PreviewText.L($"杀伐/道法 ×{x.DmgScale:0.##}", $"Might & Dao ×{x.DmgScale:0.##}"));
+                    if (x.Guard > 0) parts.Add(PreviewText.L($"御伐/御法 {x.Guard:0.#}", $"Phys/Spell Def {x.Guard:0.#}"));
+                    if (x.Resist > 0) parts.Add(PreviewText.L($"状态抗性 {x.Resist:0.#}", $"Status Resist {x.Resist:0.#}"));
+                    return PreviewText.L($"野生{rName}：{string.Join("、", parts)}（契约灵宠不受此加成）",
+                        $"Wild {rName}: {string.Join(", ", parts)} (contracted pets exempt)");
+                }));
                 lb.Row(anyBuff ? TooltipLedger.Tone.Loss : TooltipLedger.Tone.Gain,
-                    PreviewText.L("高境妖兽倍率", "High-Realm Beast Scaling"), desc);
+                    PreviewText.L("高境/野生妖兽倍率", "High-Realm / Wild Beast Scaling"), desc);
             }
             if (combat.LowQiSoloMaxStage > 0)
             {

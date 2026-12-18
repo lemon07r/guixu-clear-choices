@@ -160,6 +160,9 @@ public static class WorldSystemPreviewer
             PreviewText.L($"在园每月 +{monthlyGain} 亲密；{closeAt} 亲密解锁筑巢繁育，{fondAt} 亲密月产翻倍（1→2）且可渡劫", $"Garden +{monthlyGain}/mo; {closeAt} unlocks nesting, {fondAt} doubles monthly yields (1->2) & tribulation"));
         lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("储物篮与扣减", "Basket & Penalties"),
             PreviewText.L($"储物篮上限 {basketCap} 格（满后新产出溢出丢失）；饥饿（-{starvingLoss}）/饥伤/未解毒会扣减亲密并积怨", $"Basket cap {basketCap} (overflow lost); starvation (-{starvingLoss})/hungry-wounded/unresolved toxin reduce affinity"));
+        lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("食槽兽丹", "Trough Beast Pills"),
+            PreviewText.L("默认每月从食槽自动吃 1 颗兽元丹（可在同行/灵兽园逐只关闭；本月或上月已亲手喂过则跳过；寄养宗门不吃），取品阶最高且 ≤ max(2, 境界序：炼气1/筑基2/金丹3…) 的一颗；丹阶低于灵兽境界时按丹阶对应境界折算修为，且不超过本层所余修为（灵池吸取已填满本层时不耗丹）",
+                "By default eats 1 Beast Pill/mo from the trough (toggle per beast in Party/Garden; skipped if hand-fed this or last month or sect-boarded), picking the highest tier <= max(2, realm rank: Qi 1/Foundation 2/Core 3...); pills below the beast's realm yield at the pill tier's rate, capped by the stage's remaining cultivation (no pill used if the spirit-pool draw already fills it)"));
         return lb.Build();
     }
 
@@ -307,8 +310,12 @@ public static class WorldSystemPreviewer
     public static string BuildClanAndSocialNote(IContentCatalog? content = null)
     {
         int edge = content?.OrgRelationModel.WarRules.WardOffscreenEdge ?? 20;
+        // SpiritPool.SharedDrawRateAt / RecoveryRateAt: base rate + residence level × step, as additive points, clamped to 100%.
+        int resPoolStep = content?.ClanModel.ResidencePoolRateStepPct ?? 5;
+        string drawPct = content != null ? $"{content.CultivationModel.MonthlyDrawRate * 100:0.#}%" : "15%";
+        string regenPct = content != null ? $"{content.CultivationModel.MonthlyRecoveryRate * 100:0.#}%" : "20%";
         return PreviewText.L(
-            $"宗门与家族机制：护山/护族大阵随掌门或家主境界定品（最高 5 品，阵法宗门 +1），后台守方胜率 +{edge}%；多情/妒忌与桃瘴易触发冲突；子嗣培育受境界/上限约束。",
-            $"Clan & social: Sect & Clan Mountain Wards scale with leader realm (cap Tier 5, +1 for Array sects) and add +{edge}% off-screen defense odds; Amorousness/Jealousy/Peach Miasma trigger conflicts; child cap scales by realm.");
+            $"宗门与家族机制：护山/护族大阵随掌门或家主境界定品（最高 5 品，阵法宗门 +1），后台守方胜率 +{edge}%；祖地族人居所每级使祖地灵池月供率（基础 {drawPct}）与月回灵率（基础 {regenPct}）各加 {resPoolStep} 个百分点；多情/妒忌与桃瘴易触发冲突；子嗣培育受境界/上限约束。",
+            $"Clan & social: Sect & Clan Mountain Wards scale with leader realm (cap Tier 5, +1 for Array sects) and add +{edge}% off-screen defense odds; each Ancestral Residence level adds +{resPoolStep} percentage points to the home spirit pool's monthly draw rate (base {drawPct}) and regen rate (base {regenPct}); Amorousness/Jealousy/Peach Miasma trigger conflicts; child cap scales by realm.");
     }
 }

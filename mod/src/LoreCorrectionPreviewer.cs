@@ -62,9 +62,14 @@ public static class LoreCorrectionPreviewer
                 ? string.Join(" / ", model.BreakthroughForm.Tiers.OrderBy(t => t.MinScore)
                     .Select(t => $"{PreviewText.T(t.Name)}≥{t.MinScore}"))
                 : "下≥0 / 中≥5 / 上≥9 / 顶≥15";
-            return PreviewText.L(
-                $"冲大境界时按七大项「根基分」定档（{tiers}），成色越高悟性、寿元上限、新境属性及下境继承（根基分/成算）越佳。",
-                $"Breakthrough quality determined by 7-group Root Score ({tiers}); higher tiers improve Insight, Lifespan, realm stats, and next-realm carryover.");
+            bool hasLifespan = model != null && model.BreakthroughForm.Tiers.Any(t => t.LifespanPct > 0);
+            return hasLifespan
+                ? PreviewText.L(
+                    $"冲大境界时按七大项「根基分」定档（{tiers}），成色越高悟性、寿元上限、新境属性及下境继承（根基分/成算）越佳。",
+                    $"Breakthrough quality determined by 7-group Root Score ({tiers}); higher tiers improve Insight, Lifespan, realm stats, and next-realm carryover.")
+                : PreviewText.L(
+                    $"冲大境界时按七大项「根基分」定档（{tiers}），成色越高悟性、新境属性及下境继承（根基分/成算）越佳。",
+                    $"Breakthrough quality determined by 7-group Root Score ({tiers}); higher tiers improve Insight, realm stats, and next-realm carryover.");
         }
 
         if (word == "丹毒" && model?.InjuryModel is { ToxinEnabled: true } injury)

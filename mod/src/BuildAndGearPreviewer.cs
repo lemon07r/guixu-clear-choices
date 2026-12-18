@@ -32,8 +32,8 @@ public static class BuildAndGearPreviewer
             if (eff.Target.Contains("lifespan", StringComparison.OrdinalIgnoreCase) && eff.Amount > 0)
             {
                 notes.Add(PreviewText.L(
-                    $"· 明示机制：直接加固定寿元 +{eff.Amount:0.#} 年（不随大境界成色百分比放大）。",
-                    $"· Mechanics: Flat +{eff.Amount:0.#}y lifespan (does not scale with realm form %)."));
+                    $"· 明示机制：直接加固定寿元 +{eff.Amount:0.#} 年。",
+                    $"· Mechanics: Flat +{eff.Amount:0.#}y lifespan."));
             }
             else if (eff.Target.StartsWith("aptitude:", StringComparison.OrdinalIgnoreCase) && eff.Amount > 0)
             {
@@ -321,6 +321,18 @@ public static class BuildAndGearPreviewer
                     $"; cumulative seclusion days: {PracticeTradeRules.DaysOf(player, method.Id)} (applies only to active seclusion; incidental cross-training incurs 0 toll)")
                 : PreviewText.L("；仅主动闭关正修计入累计天数与代价，出关不重置", " (tracks cumulative days in active seclusion only; persists across retreats)");
             lines.Add(PreviewText.L("· 功法取舍：", "· Method Trade-off: ") + yieldText + fieldText + tollText + daysNote + ".");
+        }
+
+        // effects.json rawBeastCorePct(ByTier) is baked into the core's cultivation_progress amount at authoring
+        // time (1.1.1: tier 5 50%→100% doubled 化神妖丹 3000→6000), so the shown amount already includes it.
+        if (string.Equals(def.Subcategory, EffectCatalogDefinition.RawBeastCoreSubcategory, StringComparison.Ordinal)
+            && (def.Use?.EffectIds ?? Array.Empty<string>()).Select(content.Effects.Find)
+                .Any(e => e != null && string.Equals(e.Kind, "cultivation_progress", StringComparison.Ordinal)))
+        {
+            int pct = content.Effects.RawBeastCorePctFor(def.Tier);
+            lines.Add(PreviewText.L(
+                $"· 妖丹生吞折算：直接服用的修为按同价丹药的 {pct}% 计（已计入上方修为数值）。",
+                $"· Raw Beast Core Rate: Consuming raw yields {pct}% of an equal-value pill's cultivation (already reflected in the amount above)."));
         }
 
         if (!shopGood && ItemInstanceAppraisal.IsVeiled(stack))
