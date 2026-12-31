@@ -45,6 +45,12 @@ internal static class Program
         var problems = new List<ContentProblem>();
         var catalog = new JsonContentCatalog("content", pck, problems: problems);
         Console.WriteLine($"Loaded content v{catalog.ContentVersion} in {sw.Elapsed.TotalSeconds:F2}s (problems: {problems.Count}).");
+        if (GuixuBench.ConfigCheck.Run() is { } configProblem)
+        {
+            Console.Error.WriteLine("FAIL: " + configProblem);
+            return 1;
+        }
+        Console.WriteLine("PASS: a damaged config.json is backed up, or left in place if the backup fails.");
 
         ModConfig.Current.Enabled = true;
         ModConfig.Current.ShowRoadAndEncounters = true;

@@ -294,6 +294,7 @@ internal static class ProgressionPatches
             {
                 if (__instance.FindChild("SamsaraOption_" + i, recursive: true, owned: false) is Button button && !button.IsQueuedForDeletion())
                 {
+                    button.SetMeta("tooltip_title", PreviewText.T(ask.Options[i].Label));
                     button.TooltipText = ProgressionPreviewer.BuildSamsaraOptionTooltip(life, ask.Options[i], model);
                 }
             }
