@@ -264,7 +264,7 @@ internal static class Program
             };
 
             // Also test direct scenes from po_pen_tong_tian & gong_yong
-            foreach (var scene in catalog.Mainline.SceneList.Where(s => s.Options.Count > 0).Take(15))
+            foreach (var scene in catalog.Mainline.SceneList.Where(s => s.Options.Count > 0))
             {
                 prompts.Add((world, MainlineService.FindPrompt(world, catalog, scene.Id)));
             }

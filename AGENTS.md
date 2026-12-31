@@ -16,7 +16,7 @@ Concise guide for coding agents working in this repository.
   - `RoadEventPreviewer.cs` — Pure previewer for `PendingChoiceEvent` (`road.*`, `travel_encounter`, `realm_form`, door/visitor choices).
   - `MainlinePreviewer.cs` — Pure previewer for `recall:*` and guarded zero-mutation dry-run (`MainlineService.Act` / `RootlessMainlineService.Act` + `WorldSnapshot` diff).
   - `ChoiceTooltipPatches.cs` — Harmony postfixes on `EventPromptFactory.Choice`, `EventScrollPanel.Fill`, `MainlineDialoguePanel.Continue`, `InteractionPanel.ShowDoor`.
-  - `ProgressionPreviewer.cs`, `FoundationComparePanel.cs` (`CanvasLayer` 141) & `ProgressionPatches.cs` — Foundation 7×4 guide, live platform reachability, Golden Core / Nascent Soul / Primordial Spirit rules, and Breakthrough Prep modifiers.
+  - `ProgressionPreviewer.cs`, `FoundationComparePanel.cs` (`CanvasLayer` 141) & `ProgressionPatches.cs` — Foundation 7×4 guide, live platform reachability, Golden Core / Nascent Soul / Primordial Spirit rules, Breakthrough Prep modifiers, and Samsara option odds (never the hidden luck or wild outcomes).
   - `ItemPreviewBuilder.cs` & `NestedKeywordTooltip.cs` (`CanvasLayer` 150) — Non-stealing hover preview cards for `[url=item:...]` tooltip links (respects `ItemCodex.Recognizes` by default).
   - `LoreCorrectionPreviewer.cs` & `LoreCorrectionPatches.cs` — Knowledge Puppet & `ItemTooltip.TermOf` accuracy clarifications.
   - `BuildAndGearPreviewer.cs` & `BuildAndGearPatches.cs` — Fortunes, affix stacking, Spiritual Root demand shifts, Character Sheet stats/Spirit Sense, and Pill Pool / Toxin rules.
@@ -24,16 +24,24 @@ Concise guide for coding agents working in this repository.
   - `WorldSystemPreviewer.cs` & `WorldSystemPatches.cs` — Forge, GearRefine, Shop, Auction, Stone Workshop, Medicine Trial, Arrays, Beast Tribulation, and Social/Faction transparency.
 - `bench/` — Headless verification suite (`Program.cs`, `ProgressionDump.cs`, `WaveVerification.cs`) against real `GuixuMortalRealm.pck` + game DLLs.
 
-## Build & Verify
+## Build and verify
 
 ```bash
-dotnet build mod/src/clear.choices.csproj -c Release
-dotnet build bench/ClearChoicesBench.csproj -c Release
-GAME_DIR="$HOME/.local/share/Steam/steamapps/common/GuixuMortalRealm"
-"$GAME_DIR/dotnet/dotnet" --roll-forward Major bench/bin/Release/net8.0/ClearChoicesBench.dll
-"$GAME_DIR/dotnet/dotnet" --roll-forward Major bench/bin/Release/net8.0/ClearChoicesBench.dll --verify-loader
+tools/verify.sh                                  # build, tests, loader check
+tools/verify.sh ../better-auto/mod ../crafting-optimizer/mod   # and all three mods together
 ```
 
-- Always use `$GAME_DIR/dotnet/dotnet --roll-forward Major` when running `bench` (Harmony 2.4.2 does not support .NET 11).
+- Benches run on the game's bundled .NET 10 (`$GAME_DIR/dotnet/dotnet`). System .NET 11 breaks Harmony 2.4.2.
+- Steam updates `data_Xgame_windows_x86_64/`. The Linux data folder can be several versions old, so never build against it.
+- `mod/config.json` is git-ignored but ships in the package. Keep it byte-identical to the last release; players edit that same file. `verify.sh` checks the hash.
+- The headless checks cannot see a UI hook that binds but finds no node to attach to. After UI changes or a game patch, run `../better-auto/tools/ui-smoke/run.sh zh <mod-dir>...` (then `en`) and look at the screenshots.
+- After a game patch, read `$GAME_DIR/modding/changes/`, run `verify.sh`, then fix whatever the loader check reports. A hook that binds can still be semantically wrong, so check the decompiled method too.
+
+## Rules
+
+- Mod ID, Workshop ID, hotkeys and opt-in defaults are fixed. Workshop titles are Chinese first.
+- All player text is bilingual.
+- One failed hook must disable only its own feature.
+- Commits carry no AI attribution. Release with `better-auto/tools/workshop-uploader` and always update the existing Workshop item.
 - Never mutate `WorldSnapshot`, invoke `CashLedger.Sink`, or trigger Godot icalls without guarding for headless runs.
 - Always set `button.SetMeta("tooltip_title", label)` on custom-label choice buttons so `InformationTooltipHost` does not fall back to `"说明"` or drop the tooltip.
