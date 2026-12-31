@@ -21,7 +21,14 @@ internal static class PatchUtil
         }
         HarmonyMethod? pre = prefix != null ? new HarmonyMethod(patchType, prefix) : null;
         HarmonyMethod? post = postfix != null ? new HarmonyMethod(patchType, postfix) : null;
-        harmony.Patch(target, prefix: pre, postfix: post);
+        try
+        {
+            harmony.Patch(target, prefix: pre, postfix: post);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"GUIXU_CLEAR_CHOICES_PATCH_ERR: {patchType.Name}.{postfix ?? prefix ?? "?"}: {ex.Message}");
+        }
     }
 
     public static AccessTools.FieldRef<T, TField>? SafeFieldRef<T, TField>(string name)
