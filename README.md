@@ -1,11 +1,12 @@
-# 奇遇选项效果预览、剧情选择与筑基对比｜明示抉择 / Clear Choices: Event & Quest Outcomes (V1.1.1)
+# 奇遇选项效果预览、剧情选择与筑基对比｜明示抉择 / Clear Choices: Event & Quest Outcomes (bugbeta 2.2.3)
 
-A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting `1.1.1`) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
+A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting the `bugbeta` test branch, `2.2.3`) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
 
 ---
 
-## Features (v0.3.8)
+## Features (v0.4.0)
 
+- **2.2.3 Mechanics (v0.4.0):** Samsara choices show the base success chance and the experience for success or failure, and mark fatal options (hidden luck stays hidden). Event previews name offered fortunes. Gear tier scaling and breakthrough lifespan text follow the live 2.2.3 data.
 - **V1.1.1 Mechanics (v0.3.7):** Wild vs contracted beast scaling in `BattleFaceoff` (wild-only `wildBeast*ByRealm` HP/damage/defense/resist overrides), `RelationEstablish` / `RelationRelease` tie previews with both parties and direction, raw beast core rate by tier, Beast Garden trough pill auto-feeding rules, Ancestral Residence spirit-pool bonus, and removal of the stale breakthrough-form lifespan claim.
 - **V1.1.0 Mechanics & Shared Skill Tooltips (v0.3.5):** Rebuilt for **V1.1.0**; patches shared `SkillTooltip.Bind` (covering both `MethodPanel` and `PartyPanel` move slots), surfaces High-Realm Demon Beast damage scaling (`BeastDamageByRealm`) and Mountain Siege defender ward buffs (`WardAllyEffects`), updates Clan/Sect ward and Medicine Trial notes, and retires the `learning.p_realm_lotus` correction fixed natively in V1.1.0.
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.0 (game 2.2.3, `bugbeta` branch)
+
+- **Samsara**: hover a life choice to see its base success chance and the experience gained on success or failure. Fatal options are marked. The life's hidden luck stays hidden.
+- **Fortune offers**: event previews name the fortunes on offer.
+- **2.2.3 rules**: gear text follows the new small per-tier growth, and breakthrough form text shows its lifespan effect again.
+- Removed breakthrough rows that the game now lists itself.
+- **Safer settings and hooks**: an unreadable `config.json` is kept as `config.json.bad`, and one failed hook no longer stops the others.
+- Tooling: strict loader check, `tools/verify.sh`, and wider option coverage in the bench.
+
 ## v0.3.8 (game 1.1.1)
 
 - **Discoverable Titles**: Renamed the mod to `奇遇选项效果预览、剧情选择与筑基对比｜明示抉择 / Clear Choices: Event & Quest Outcomes` (Chinese first), shortened the `F7` settings header to `明示抉择 · 选项效果预览 / Clear Choices · Outcomes`, and rewrote the Workshop intro to lead with concrete features. No gameplay changes.
