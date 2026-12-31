@@ -1,10 +1,10 @@
-# Clear Choices / 明示抉择 — Outcome & Mechanic Previews / 机制透明与后果预览 (V1.1.1)
+# 奇遇选项效果预览、剧情选择与筑基对比｜明示抉择 / Clear Choices: Event & Quest Outcomes (V1.1.1)
 
 A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting `1.1.1`) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
 
 ---
 
-## Features (v0.3.7)
+## Features (v0.3.8)
 
 - **V1.1.1 Mechanics (v0.3.7):** Wild vs contracted beast scaling in `BattleFaceoff` (wild-only `wildBeast*ByRealm` HP/damage/defense/resist overrides), `RelationEstablish` / `RelationRelease` tie previews with both parties and direction, raw beast core rate by tier, Beast Garden trough pill auto-feeding rules, Ancestral Residence spirit-pool bonus, and removal of the stale breakthrough-form lifespan claim.
 - **V1.1.0 Mechanics & Shared Skill Tooltips (v0.3.5):** Rebuilt for **V1.1.0**; patches shared `SkillTooltip.Bind` (covering both `MethodPanel` and `PartyPanel` move slots), surfaces High-Realm Demon Beast damage scaling (`BeastDamageByRealm`) and Mountain Siege defender ward buffs (`WardAllyEffects`), updates Clan/Sect ward and Medicine Trial notes, and retires the `learning.p_realm_lotus` correction fixed natively in V1.1.0.
@@ -32,8 +32,8 @@ A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal R
 
 ## Companion Mods
 
-- **[Smarter Combat AI & QoL / 智能战斗AI与便捷功能](https://steamcommunity.com/sharedfiles/filedetails/?id=3850344539)** — upgrades player-side auto-combat AI across all 14 schools and allied Spirit Beast AI, with optional Cave Auto-Petting & Pet Care, Auto-Chat, Economy Mode, Auto-Tame, and Comms Gifts while leaving enemy AI and skill numbers untouched.
-- **[Crafting Optimizer / 炼制筹算 — Smart Fill, Previews & Sourcing](https://steamcommunity.com/sharedfiles/filedetails/?id=3856119153)** — cost-efficient mixed-grade auto-fill, affix & regional prefix targeting, guaranteed vs. random previews, material protection, and shop/gather sourcing.
+- **[自动战斗AI与隐藏宝箱常显 / Smarter Combat AI & QoL (F8)](https://steamcommunity.com/sharedfiles/filedetails/?id=3850344539)** — upgrades player-side auto-combat AI across all 14 schools and allied Spirit Beast AI, with optional Cave Auto-Petting & Pet Care, Auto-Chat, Economy Mode, Auto-Tame, and Comms Gifts while leaving enemy AI and skill numbers untouched.
+- **[炼丹炼器一键配料｜炼制筹算 / Crafting Optimizer (F6 / F9)](https://steamcommunity.com/sharedfiles/filedetails/?id=3856119153)** — cost-efficient mixed-grade auto-fill, affix & regional prefix targeting, guaranteed vs. random previews, material protection, and shop/gather sourcing.
 
 ---
 

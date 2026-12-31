@@ -110,7 +110,7 @@ internal static class ClearChoicesPanel
         root.AddChild(header);
 
         var title = MakeLabel(
-            "Clear Choices — Mechanical Transparency / 明示抉择 — 机制透明",
+            "明示抉择 · 选项效果预览 / Clear Choices · Outcomes",
             UiType.Tier.Title, InkSkin.Rooms.Gold);
         title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         title.ClipText = true;

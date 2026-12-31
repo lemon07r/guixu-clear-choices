@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.8 (game 1.1.1)
+
+- **Discoverable Titles**: Renamed the mod to `奇遇选项效果预览、剧情选择与筑基对比｜明示抉择 / Clear Choices: Event & Quest Outcomes` (Chinese first), shortened the `F7` settings header to `明示抉择 · 选项效果预览 / Clear Choices · Outcomes`, and rewrote the Workshop intro to lead with concrete features. No gameplay changes.
+
 ## v0.3.7 (game 1.1.1)
 
 - **v1.1.1 Compatibility**: Rebuilt against game **v1.1.1** and bumped `gameVersion` to `1.1.1`.
