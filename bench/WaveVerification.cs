@@ -1,3 +1,4 @@
+using Xgame.Application.Samsara;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -122,15 +123,31 @@ internal static class WaveVerification
         string spiritTip = ProgressionPreviewer.BuildSpiritStrokeTooltip(view, clanCard, catalog, player, world);
         assert(spiritTip.Contains("55%") && spiritTip.Contains("散给族人"), $"Spirit clan pick #1 should show 55%:\n{spiritTip}");
 
-        // Breakthrough prep & missing chance lines
-        var cultSvc = new CultivationService();
-        var basePreview = cultSvc.PreviewBreakthrough(world, catalog, forced: false);
-        if (basePreview != null)
+        // Samsara option odds must sit inside the band the game words them with, at every stat level
+        SamsaraLifeDefinition lifeData = catalog.SamsaraLife;
+        SamsaraModelDefinition lifeModel = catalog.SamsaraModel;
+        assert(lifeData.Births.Count > 0 && lifeData.Choices.Count > 0, "Samsara content missing");
+        int samsaraChecked = 0;
+        foreach (SamsaraBirth birth in lifeData.Births)
         {
-            var enriched = ProgressionPreviewer.AppendMissingChanceLines(world, catalog, forced: false, null, basePreview);
-            assert(enriched.Lines.Count >= basePreview.Lines.Count, "AppendMissingChanceLines dropped lines");
-            assert(enriched.Chance == basePreview.Chance, "AppendMissingChanceLines must not alter Chance");
+            var life = new SamsaraLife(lifeData, lifeModel, "bench", birth);
+            foreach (SamsaraOption option in lifeData.Choices.SelectMany(c => c.Options))
+            {
+                string samsaraTip = ProgressionPreviewer.BuildSamsaraOptionTooltip(life, option, lifeModel);
+                int pct = int.Parse(System.Text.RegularExpressions.Regex.Match(samsaraTip, @"(\d+)%（").Groups[1].Value);
+                var (low, high) = life.OddsOf(option) switch
+                {
+                    SamsaraOdds.Sure => (72, 95),
+                    SamsaraOdds.Fair => (50, 72),
+                    SamsaraOdds.Hard => (30, 50),
+                    _ => (5, 30)
+                };
+                assert(pct >= low && pct <= high, $"Samsara {pct}% outside {life.OddsOf(option)}: {option.Label}");
+                assert(samsaraTip.Contains("就此结束") == SamsaraLife.Deadly(option), $"Samsara deadly note wrong: {option.Label}");
+                samsaraChecked++;
+            }
         }
+        Console.WriteLine($"  Samsara: {samsaraChecked} birth/option odds inside the game's bands.");
 
         // LoreCorrectionPreviewer (learning.p_realm_lotus was fixed natively in v1.1.0)
         assert(string.IsNullOrEmpty(LoreCorrectionPreviewer.GetPuppetCorrection("learning.p_realm_lotus", catalog)),
@@ -150,7 +167,7 @@ internal static class WaveVerification
         assert(LoreCorrectionPreviewer.CorrectTermGloss("丹毒", "base", model).Contains(model.InjuryModel.ToxinThresholdBase.ToString()),
             "TermOf(丹毒) should mention the live base cap");
 
-        Console.WriteLine("  PASS: Hunyuan halving, Spirit 55% clan formula, AppendMissingChanceLines, Puppet/Term corrections.");
+        Console.WriteLine("  PASS: Hunyuan halving, Spirit 55% clan formula, Samsara odds, Puppet/Term corrections.");
     }
 
     private static void VerifyWave3(JsonContentCatalog catalog, WorldSnapshot world, Action<bool, string> assert)

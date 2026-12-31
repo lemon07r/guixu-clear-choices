@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Xgame.Application.Contracts;
 using Xgame.Application.Cultivation;
+using Xgame.Application.Samsara;
 using Xgame.Application.World;
 using Xgame.Domain.Characters;
 using Xgame.Domain.Cognition;
@@ -582,57 +583,23 @@ public static class ProgressionPreviewer
         return lb.Build();
     }
 
-    public static BreakthroughPreview AppendMissingChanceLines(
-        WorldSnapshot world,
-        IContentCatalog content,
-        bool forced,
-        string? personId,
-        BreakthroughPreview preview)
+    /// <summary>
+    /// Exact base odds behind the game's four-step wording. A life also carries hidden luck, which stays hidden here.
+    /// </summary>
+    public static string BuildSamsaraOptionTooltip(SamsaraLife life, SamsaraOption option, SamsaraModelDefinition model)
     {
-        CultivationModelDefinition model = content.CultivationModel;
-        WorldCharacter? player = personId == null ? world.PlayerCharacter : world.PersonById(personId);
-        if (player == null)
-        {
-            return preview;
-        }
-
-        var lines = preview.Lines.ToList();
-        var existingLabels = new HashSet<string>(lines.Select(l => l.Label), StringComparer.Ordinal);
-
-        int coreForm = BreakthroughAdapter.CoreFormModifierOf(player, model);
-        if (coreForm != 0 && !existingLabels.Contains("前境成色"))
-        {
-            lines.Add(new BreakthroughLine("前境成色", coreForm, PreviewText.L("上境突破成色影响", "Previous realm form tier"), Met: true));
-        }
-
-        int fortune = BreakthroughAdapter.FortuneModifierOf(player, content.Items);
-        if (fortune != 0 && !existingLabels.Contains("气运与法宝"))
-        {
-            lines.Add(new BreakthroughLine("气运与法宝", fortune, PreviewText.L("气运及护道法宝加成", "Fortunes & protective artifacts"), Met: true));
-        }
-
-        int diff = PlayerDifficulty.For(player.PersonId).BreakthroughBonus;
-        if (diff != 0 && !existingLabels.Contains("难度"))
-        {
-            lines.Add(new BreakthroughLine("难度", diff, PreviewText.L("当前世界难度修正", "World difficulty modifier"), Met: true));
-        }
-
-        int soul = SoulModifierOf(world, player, model);
-        if (soul != 0 && !existingLabels.Contains("元神荫庇"))
-        {
-            lines.Add(new BreakthroughLine("元神荫庇", soul, PreviewText.L("同郡元神荫庇加成", "Local Spirit Shelter bonus"), Met: true));
-        }
-
-        if (lines.Count == preview.Lines.Count)
-        {
-            return preview;
-        }
-        return preview with { Lines = lines };
-    }
-
-    private static int SoulModifierOf(WorldSnapshot world, WorldCharacter player, CultivationModelDefinition model)
-    {
-        return SoulBoons.ShelterChance(player);
+        int stat = life.Stats.GetValueOrDefault(option.Stat, 5);
+        int pct = (int)Math.Round(Math.Clamp(option.Base + (stat - 5) * 0.07, 0.05, 0.95) * 100);
+        int big = life.Now?.Event.Big == true ? model.GainBig : 0;
+        var lb = new PreviewText.LedgerBuilder(6);
+        lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("基础成功率", "Base chance"),
+            PreviewText.L($"{pct}%（该项 {stat} 点，每点 ±7%；此世另有隐藏运气，实际会有浮动）",
+                $"{pct}% (stat {stat}, ±7% per point; this life's hidden luck shifts the real odds)"));
+        lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("成功阅历", "On success"), PreviewText.L($"+{life.Prize(option)} 阅历", $"+{life.Prize(option)} experience"));
+        lb.Row(SamsaraLife.Deadly(option) ? TooltipLedger.Tone.Loss : TooltipLedger.Tone.Muted, PreviewText.L("失败阅历", "On failure"),
+            PreviewText.L($"+{model.GainLose + big} 阅历", $"+{model.GainLose + big} experience")
+            + (SamsaraLife.Deadly(option) ? PreviewText.L("，此世就此结束", ", and this life ends") : ""));
+        return lb.Build();
     }
 
     private static List<string> BuildAfterStrokes(IReadOnlyList<string> current, int slot, string pickValue)
