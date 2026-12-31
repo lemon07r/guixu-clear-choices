@@ -409,6 +409,15 @@ public static class MainlinePreviewer
             }
         }
 
+        // The game has already swapped in Rootless substitutes (QiyuFortuneChoice.insteadOf) here.
+        if (ap.PendingFortuneChoice is { Ids.Count: > 0 } offer && !ReferenceEquals(offer, bp.PendingFortuneChoice))
+        {
+            string names = string.Join(PreviewText.L("、", ", "), offer.Ids.Select(id =>
+                content.Affixes.EntryById(id) is { } entry ? PreviewText.T(entry.Name) : id));
+            lb.Row(TooltipLedger.Tone.Gain,
+                offer.Ids.Count > 1 ? PreviewText.L("气运择一", "Choose a Fortune") : PreviewText.L("可得气运", "Fortune Offered"), names);
+        }
+
         // 10. Practice gains
         if (result.Practice != null)
         {

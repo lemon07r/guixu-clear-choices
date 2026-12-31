@@ -571,14 +571,15 @@ internal static class WaveVerification
                && clanNote.Contains($"基础 {model.MonthlyDrawRate * 100:0.#}%") && clanNote.Contains($"基础 {model.MonthlyRecoveryRate * 100:0.#}%"),
             $"Clan note missing residence pool step on live base rates:\n{clanNote}");
 
-        // Breakthrough form: 1.1.1 zeroed every tier's lifespanPct, so the gloss must not promise lifespan.
+        // Breakthrough form: lifespanPct was zeroed in 1.1.1 and restored in 1.1.2, so the gloss must follow the live value.
         string formGloss = LoreCorrectionPreviewer.CorrectTermGloss("突破成色", "old", model);
-        var lifespanModel = model with
+        CultivationModelDefinition WithLifespan(int pct) => model with
         {
-            BreakthroughForm = model.BreakthroughForm with { Tiers = model.BreakthroughForm.Tiers.Select(t => t with { LifespanPct = 5 }).ToList() }
+            BreakthroughForm = model.BreakthroughForm with { Tiers = model.BreakthroughForm.Tiers.Select(t => t with { LifespanPct = pct }).ToList() }
         };
-        assert(model.BreakthroughForm.Tiers.All(t => t.LifespanPct == 0) && !formGloss.Contains("寿元")
-               && LoreCorrectionPreviewer.CorrectTermGloss("突破成色", "old", lifespanModel).Contains("寿元"),
+        assert(formGloss.Contains("寿元") == model.BreakthroughForm.Tiers.Any(t => t.LifespanPct > 0)
+               && LoreCorrectionPreviewer.CorrectTermGloss("突破成色", "old", WithLifespan(5)).Contains("寿元")
+               && !LoreCorrectionPreviewer.CorrectTermGloss("突破成色", "old", WithLifespan(0)).Contains("寿元"),
             $"Form gloss lifespan wording does not follow lifespanPct:\n{formGloss}");
 
         Console.WriteLine("  PASS: Wild vs contracted beasts, tie direction vs settlement, raw cores, trough pills, residence pool, form lifespan.");

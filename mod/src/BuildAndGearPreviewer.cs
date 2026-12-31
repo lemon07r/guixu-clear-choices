@@ -231,8 +231,17 @@ public static class BuildAndGearPreviewer
                 "status_resist" => PreviewText.L("状态抗性", "Status Resist"),
                 _ => PreviewText.T(stat)
             }));
-            lines.Add(PreviewText.L($"· {names}词条自1品起不随品阶增长；基础倍率 ×{gear.UntieredScale:0.##}。",
-                $"· {names} lines do not scale with tier from Tier 1 onward (base multiplier ×{gear.UntieredScale:0.##})."));
+            if (gear.UntieredTierScale is { Count: > 0 } tierScale)
+            {
+                string steps = string.Join(" / ", tierScale.Select(scale => scale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)));
+                lines.Add(PreviewText.L($"· {names}词条随品阶小幅增长：1–{tierScale.Count} 品基础倍率 ×{steps}。",
+                    $"· {names} lines grow slightly with tier: base multiplier ×{steps} at Tiers 1–{tierScale.Count}."));
+            }
+            else
+            {
+                lines.Add(PreviewText.L($"· {names}词条自1品起不随品阶增长；基础倍率 ×{gear.UntieredScale:0.##}。",
+                    $"· {names} lines do not scale with tier from Tier 1 onward (base multiplier ×{gear.UntieredScale:0.##})."));
+            }
         }
 
         if (ArtifactRules.IsArtifact(def))
