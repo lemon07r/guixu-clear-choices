@@ -592,7 +592,7 @@ public static class ProgressionPreviewer
     private static string InsightConditionText(string id) => id switch
     {
         "death" => PreviewText.L("≥3名至亲故去", "≥3 close kin deceased"),
-        "kin" => PreviewText.L("道侣、子女、徒弟等至亲 ≥10 人（故去者也算）", "≥10 spouses, children, disciples and other close ties (the dead count too)"),
+        "kin" => PreviewText.L("道侣、子女、徒弟合计 ≥10 人（故去者也算）", "≥10 spouses, children and disciples in total (the dead count too)"),
         "karma" => PreviewText.L("既曾报恩又曾复仇", "Both repaid grave favor & took revenge"),
         "wither" => PreviewText.L("年岁达寿元一半以上", "Age ≥ 50% of lifespan"),
         "craft" => PreviewText.L("炼器或阵法达最高品", "Forge or Array mastered"),

@@ -420,8 +420,7 @@ internal static class PurityVerification
             foreach (bool shop in new[] { false, true }) Show($"{stack.EntryId}/{shop}", BuildAndGearPreviewer.BuildItemDeepDetails(content, world, item, stack, shop) + BuildAndGearPreviewer.BuildItemPrefixWarning(content, world, item, stack, shop));
             if (item.Equipment == null) continue;
             int tier = GearRefineRules.TierOf(stack, item);
-            Show("refine/" + stack.EntryId, WorldSystemPreviewer.BuildRefineTooltip(new GearRefinePreview(true, "", tier, tier + 1, 6, false, true, 100, 3, 2, 0, rules.TierUpBasePct(Math.Min(5, tier + 1)), 0, 50),
-                new GearRefineRequest(GearRefineKind.TierUp, "", stack.EntryId, Array.Empty<(string, int)>()), rules, content, me));
+            Show("refine/" + stack.EntryId, WorldSystemPreviewer.BuildTierUpWearNote(content, me, stack.EntryId));
             Show("forge/" + stack.EntryId, WorldSystemPreviewer.BuildForgeTooltip(content, new ForgePreview(true, "", "", 6, tier, tier, new[] { item }, null, true, new ForgeScore(content.CraftModel.ForgeRules.QualityBands[2], 0, 0, 0, 0), null, new Dictionary<string, int>(), 1),
                 Array.Empty<(string, int)>(), content.CraftModel.ForgeRules, "炼器", me));
         }

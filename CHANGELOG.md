@@ -2,14 +2,14 @@
 
 ## v0.5.2 (game 2.3.0, `bugbeta` branch)
 
-- **Fortune offers**: when your gear already has the same affix, the offer shows its real combined value now and after the pick, such as `5% → 16%`. It used to show made-up multipliers such as `50× → 51×`. The line no longer appears on Fortunes already held on a character sheet.
-- **Gear above your realm**: item tooltips, including goods on sale, say whether you can wear it: at once because you made it yourself, after 10 days of refining its seal, only with enough Arrays skill, or not yet. Forging and tier upgrades say the same about the result.
-- **Gifts**: the note now gives the game's real values: base affinity by gift tier, ×3 for any finished goods (bought ones too, not only your own work), rare and wonder bonuses, and the ×0.6 for each repeat within 30 days. It no longer appears when giving healing pills.
+- **Fortune offers**: when your gear already has the same affix, the offer shows its real combined value now and after the pick, such as `5% → 16%`. It used to show made-up multipliers such as `50× → 51×`. The tooltip is also titled with the Fortune's name instead of `说明`. The line no longer appears on Fortunes already held on a character sheet.
+- **Gear above your realm**: item tooltips, including goods on sale, say whether you can wear it: at once because you made it yourself, after 10 days of refining its seal, only with enough Arrays skill, or not yet. Forging and tier upgrades say the same about the result when you point at the note beside the start button. The old refine tooltip on the equipment slot never appeared, and the game already shows its chance and quality details, so it is gone.
+- **Gifts**: the note now gives the game's real values: base affinity by gift tier, ×3 for any finished goods (bought ones too, not only your own work), rare and wonder bonuses, and ×0.6 for each gift that raised their affinity in the last 30 days. Disliked gifts cost affinity once per delivery. The note no longer appears when giving healing pills or compensation for a grudge.
 - **Wrong or outdated text removed**:
   - Spiritual roots: all five are needed only to leave Soul Formation, not from Golden Core on.
   - Innate traits: Innate Dao Body now explains its quality bonus. Longevity no longer claims a flat +10 years, and Body and Spirit traits no longer describe a training bonus they don't give.
   - Soul Formation cards: the game's own text is back, and the mod adds only the insight conditions. Notes about vanilla mistakes the game has since fixed are gone.
-  - The "10 close ties" insight counts people who have died.
+  - The "10 close ties" insight counts only spouses, children and disciples, including those who have died.
   - Combat moves no longer mention a five-element chain that doesn't exist.
 - Tooling: these displays are checked against results played through the game's own code, and a seventh paired run compares worlds, rolls and results with and without hovering them.
 

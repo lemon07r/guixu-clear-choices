@@ -33,6 +33,8 @@ internal static class BuildAndGearPatches
 
         PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(FortuneChoiceView), "Card"),
             typeof(BuildAndGearPatches), postfix: nameof(AfterFortuneCard));
+        PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(CultivationResultPanel), "FortuneCard"),
+            typeof(BuildAndGearPatches), postfix: nameof(AfterFortuneButton));
 
         PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(CharacterSheet), "BuildRoots"),
             typeof(BuildAndGearPatches), postfix: nameof(AfterSheetBuildRoots));
@@ -77,6 +79,17 @@ internal static class BuildAndGearPatches
             string extra = BuildAndGearPreviewer.BuildAcquiredAffixNotes(entry, content.Affixes, player, content.Items);
             if (extra.Length == 0 || __result.Lines.Count == 0) return;
             __result = __result with { Lines = __result.Lines.SkipLast(1).Append(PatchUtil.MergeTooltip(__result.Lines[^1], extra)).ToArray() };
+        }
+        catch { }
+    }
+
+    // The button has no text of its own, so the game would title its tooltip "说明".
+    private static void AfterFortuneButton(FortuneChoiceCard card, Button __result)
+    {
+        if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowBuildAndGearDetails) return;
+        try
+        {
+            __result.SetMeta("tooltip_title", PreviewText.T(card.Name));
         }
         catch { }
     }

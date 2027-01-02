@@ -384,33 +384,6 @@ internal static class WaveVerification
         assert(expectedOdds.Length > 1 && actualOdds?.SequenceEqual(expectedOdds) == true,
             $"ForgeTooltip does not show the live quality split:\n{forgeTip}");
 
-        // Refine: one uncapped and one capped pity case, plus an impossible upgrade with a nonzero computed chance.
-        var rules = catalog.CraftModel.Refine!;
-        int basePct = rules.BasePct(3);
-        var refineRequest = new GearRefineRequest(GearRefineKind.QualityUp, "", "", Array.Empty<(string, int)>());
-        foreach (int failures in new[] { 1, 100 })
-        {
-            int chance = rules.ChancePct(3, failures);
-            var preview = new GearRefinePreview(true, "", 2, 2, 3, true, false, 100, 3, 2, 3, basePct, failures, chance);
-            string tip = WorldSystemPreviewer.BuildRefineTooltip(preview, refineRequest, rules);
-            string[] expected = { "总成功率", $"{chance}%（基础 {basePct}% + 失败保底 {chance - basePct}%，封顶 100%）" };
-            assert((failures == 1 ? chance > basePct && chance < 100 : chance == 100) &&
-                TooltipLedger.Parse(tip)?.Lines.Any(line => line.Cells.SequenceEqual(expected)) == true,
-                $"RefineTooltip wrong chance or pity with {failures} failures:\n{tip}");
-        }
-        var blocked = new GearRefinePreview(false, "已是顶阶，不能再升。", 2, 2, 3, true, false, 100, 3, 4, 5, 0, 100, rules.ChancePct(5, 100));
-        assert(WorldSystemPreviewer.BuildRefineTooltip(blocked, refineRequest, rules).Length == 0,
-            "RefineTooltip should not display the computed chance for a blocked upgrade");
-
-        foreach (var (quality, outcome) in new[] { (1, "成功后品质保持不变"), (4, "成功后品质降一档（4 → 3）") })
-        {
-            var tierUp = new GearRefinePreview(true, "", 2, 3, 6, false, true, 100, 3, quality, 0,
-                rules.TierUpBasePct(3), 0, rules.TierUpChancePct(3, 0));
-            string tip = WorldSystemPreviewer.BuildRefineTooltip(tierUp, refineRequest with { Kind = GearRefineKind.TierUp }, rules);
-            assert(TooltipLedger.Parse(tip)?.Lines.Any(line => line.Cells.SequenceEqual(new[] { "无奇物升品", outcome })) == true,
-                $"RefineTooltip wrong no-Wonder outcome at quality {quality}:\n{tip}");
-        }
-
         // Shop
         var sampleItem = catalog.Items.All.First(i => i.BaseValueStones > 0);
         string shopTip = WorldSystemPreviewer.BuildShopPriceTooltip(catalog, player, null, sampleItem, null);

@@ -506,6 +506,39 @@ internal static class UpgradeVerification
             assert(given.Contains(number) && givenEn.Contains(number), $"Gift note misses {number}:\n{given}\n{givenEn}");
         }
 
+        // Play gifts that add nothing, a normal one, and two disliked ones, then compare what the repeat rule counted.
+        var service = new InteractionOutcomeService(catalog);
+        WorldCharacter other = world.Characters.First(c => c.PersonId != player.PersonId && c.IsAlive);
+        WorldCharacter high = other with { Realm = catalog.CultivationModel.Realms[5].Id, RealmStage = 1 };
+        GiftAssessment Assess(WorldCharacter who, ItemDefinition item) => GiftRules.Assess(who, item.Id, catalog, world.WorldSeed);
+        ItemDefinition dull = catalog.Items.All.First(i => i.Tier == 1 && !i.IsBound && !gift.IsCrafted(i) && Assess(high, i) is { Disliked: false, Urgent: false } a && gift.GiftValue(a.RealmGap, i, a.Liked) == 0);
+        (WorldCharacter hater, ItemDefinition hated) = world.Characters.Where(c => c.PersonId != player.PersonId && c.IsAlive)
+            .SelectMany(c => catalog.Items.All.Where(i => !i.IsBound && i.Tier == 1 && Assess(c, i).Disliked).Take(1).Select(i => (c, i))).First();
+        int Affinity(RelationLedger ledger, WorldCharacter who) => ledger.State(who.PersonId, player.PersonId).AffinityValue;
+        int Counted(RelationLedger ledger, WorldCharacter who) => GiftBundle.RecentCount(ledger, who.PersonId, player.PersonId, world.CurrentDate);
+        void Give(RelationLedger ledger, WorldCharacter who, ItemDefinition item, bool counted = false) =>
+            service.RecordGift(ledger, MessageLedger.FromSnapshot(world.Messages, new MessagePropagationService()), world.CurrentDate, player.PersonId, who, item.Id, world.WorldSeed, player.PersonId, player, null, counted);
+        RelationLedger played = RelationLedger.FromSnapshot(Array.Empty<WorldRelation>());
+        Give(played, high, dull);
+        Give(played, high, dull);
+        bool dullCounts = Counted(played, high) > 0;
+        Give(played, high, catalog.Items.All.First(i => !i.IsBound && Assess(high, i) is { Disliked: false } a && gift.GiftValue(a.RealmGap, i, a.Liked) > 0));
+        assert(!dullCounts && Counted(played, high) == 1 && given.Contains("没加好感的不计") && givenEn.Contains("others don't count"), $"Gifts that add nothing {(dullCounts ? "" : "don't ")}count as repeats, {Counted(played, high)} counted:\n{given}\n{givenEn}");
+        RelationLedger disliked = RelationLedger.FromSnapshot(Array.Empty<WorldRelation>());
+        Give(disliked, hater, hated);
+        Give(disliked, hater, hated, counted: true);
+        assert(Affinity(disliked, hater) == gift.DislikedAffinity && Counted(disliked, hater) == 0 && given.Contains($"{gift.DislikedAffinity}，") && givenEn.Contains($"{gift.DislikedAffinity} instead"), $"Two disliked gifts at once cost {Affinity(disliked, hater)}:\n{given}\n{givenEn}");
+
+        // The family insight: ask the game which ties count, ten of each.
+        bool Family(RelationKind kind)
+        {
+            RelationKindEdge[] ties = world.Characters.Where(c => c.PersonId != player.PersonId).Take(10).Select(c => new RelationKindEdge(player.PersonId, c.PersonId, kind, world.CurrentDate)).ToArray();
+            WorldSnapshot tied = WithPlayer(world, player with { KinRecords = null }) with { RelationKinds = ties };
+            return SoulInsightService.Qualified(tied, tied.PlayerCharacter, catalog).Any(i => i.Id == "kin");
+        }
+        var counting = new[] { RelationKind.Spouse, RelationKind.BloodParent, RelationKind.BloodChild, RelationKind.Mentor, RelationKind.Disciple, RelationKind.BloodSibling, RelationKind.Sworn, RelationKind.CloseFriend }.Where(Family).ToArray();
+        assert(counting.Length == 3 && soul.Contains("道侣、子女、徒弟合计") && !soul.Contains("等至亲") && !soulEn.Contains("close ties"), $"Ties that count: {string.Join(", ", counting)}, but the card says:\n{soul}\n{soulEn}");
+
         foreach (CombatMethodDefinition move in catalog.CombatMethods)
         {
             string tip = CombatPreviewer.BuildMethodExtraTooltip(catalog, player, move);
@@ -564,13 +597,14 @@ internal static class UpgradeVerification
             foreach (var (stack, text) in new[] { (Piece(1, maker: me), "亲手所制，可直接穿戴"), (Piece(1), "须先炼化禁制"), (Piece(2, refiner: me), "穿不上") })
             {
                 int tier = GearRefineRules.TierOf(stack, catalog.Items.Find(stack.ItemId));
-                var request = new GearRefineRequest(GearRefineKind.TierUp, "", stack.EntryId, Array.Empty<(string, int)>());
-                var preview = new GearRefinePreview(true, "", tier, tier + 1, 6, false, true, 100, 3, 2, 0, rules.TierUpBasePct(tier + 1), 0, 100);
-                string tip = WorldSystemPreviewer.BuildRefineTooltip(preview, request, rules, catalog, player with { Possessions = new[] { stack } });
+                WorldCharacter holder = player with { Possessions = new[] { stack } };
+                string tip = WorldSystemPreviewer.BuildTierUpWearNote(catalog, holder, stack.EntryId);
                 ItemStack raised = Enumerable.Range(0, 500).Select(i => GearRefineRules.TierUpRoll(stack, catalog.Items.Find(stack.ItemId), 2, false, rules, new Random(i))).First(r => r.Succeeded).Stack with { RefinedById = "" };
                 OvertierVerdict after = OvertierGearRules.VerdictOf(player, raised, catalog.Items, catalog.CultivationModel);
                 assert(tip.Contains(text) && (after == OvertierVerdict.Free) == text.Contains("可直接"), $"Tier {tier} to {tier + 1} ends as {after}, expected \"{text}\":\n{tip}");
             }
+
+            assert(WorldSystemPreviewer.BuildTierUpWearNote(catalog, player with { Possessions = new[] { Piece(5) } }, "piece.test").Length == 0, "A tier 5 piece can't go higher");
 
             var score = new ForgeScore(catalog.CraftModel.ForgeRules.QualityBands[2], 0, 0, 0, 0);
             string Forge(int tier, bool hired) => WorldSystemPreviewer.BuildForgeTooltip(catalog, new ForgePreview(true, "", "", 6, tier, tier, new[] { Gear(tier) }, null, true, score, null, new Dictionary<string, int>(), 1),

@@ -78,39 +78,15 @@ public static class WorldSystemPreviewer
         return lb.Build();
     }
 
-    public static string BuildRefineTooltip(GearRefinePreview preview, GearRefineRequest request, GearRefineDefinition rules,
-        IContentCatalog? content = null, WorldCharacter? player = null)
+    // The game's own tooltip covers chance, pity and lost quality. It warns about wearing the result only for a piece you have on.
+    public static string BuildTierUpWearNote(IContentCatalog content, WorldCharacter player, string entryId)
     {
-        // The service computes a chance before checking whether the operation is allowed.
-        if (!preview.CanStart) return "";
-
-        var lb = new PreviewText.LedgerBuilder(12);
-        lb.Group(PreviewText.L("重炼机制明细", "Refine Mechanics"));
-        int pity = Math.Clamp(preview.BasePct + Math.Max(0, preview.Failures) * rules.FailureBonusPct, 0, 100) - preview.BasePct;
-        string chance = request.Kind is GearRefineKind.QualityUp or GearRefineKind.TierUp
-            ? PreviewText.L($"{preview.ChancePct}%（基础 {preview.BasePct}% + 失败保底 {pity}%，封顶 100%）",
-                $"{preview.ChancePct}% (base {preview.BasePct}% + pity {pity}%, capped at 100%)")
-            : $"{preview.ChancePct}%";
-        lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("总成功率", "Success Rate"), chance);
-
-        if (request.Kind == GearRefineKind.TierUp && request.WonderItemId.Length == 0)
-        {
-            bool drops = preview.Quality > 1;
-            lb.Row(drops ? TooltipLedger.Tone.Loss : TooltipLedger.Tone.Plain,
-                PreviewText.L("无奇物升品", "Tier-Up Without a Wonder"), drops
-                    ? PreviewText.L($"成功后品质降一档（{preview.Quality} → {preview.Quality - 1}）",
-                        $"On success, quality drops one step ({preview.Quality} → {preview.Quality - 1})")
-                    : PreviewText.L("成功后品质保持不变", "On success, quality stays the same"));
-        }
-
-        // The game itself warns about a piece you have on.
-        if (request.Kind == GearRefineKind.TierUp && content != null && player?.Items.FirstOrDefault(i => i.EntryId.Length > 0 && i.EntryId == request.EntryId) is { } piece
-            && BuildAndGearPreviewer.OvertierNote(player, piece with { NatalTier = preview.Tier + 1, RefinedById = "" }, content) is { } wear)
-        {
-            lb.Row(wear.Tone, PreviewText.L("升品后穿戴", "Wearing It Afterwards"), wear.Text);
-        }
-
-        return lb.Build();
+        ItemStack? piece = player.Items.FirstOrDefault(i => i.EntryId.Length > 0 && i.EntryId == entryId);
+        if (piece == null) return "";
+        int tier = GearRefineRules.TierOf(piece, content.Items.Find(piece.ItemId));
+        return tier < 5 && BuildAndGearPreviewer.OvertierNote(player, piece with { NatalTier = tier + 1, RefinedById = "" }, content) is { } wear
+            ? PreviewText.L("升品后穿戴：", "Wearing it afterwards: ") + wear.Text
+            : "";
     }
 
     public static string BuildShopPriceTooltip(
@@ -340,7 +316,9 @@ public static class WorldSystemPreviewer
         lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("合心意 / 急需 / 贺喜", "Liked / Urgent / Congratulation"),
             $"×{gift.LikedFactor:0.##} / +{gift.UrgentBonus} / +{gift.CongratsBonus}");
         lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("连续送礼", "Repeat Gifts"),
-            PreviewText.L($"{GiftBundle.DecayDays} 日内对同一人每多送一件，好感再 ×{GiftBundle.DecayPerGift:0.##}", $"each further gift to the same person within {GiftBundle.DecayDays} days: another ×{GiftBundle.DecayPerGift:0.##}"));
+            PreviewText.L($"{GiftBundle.DecayDays} 日内每有一件加过此人好感，之后的礼再 ×{GiftBundle.DecayPerGift:0.##}；没加好感的不计", $"×{GiftBundle.DecayPerGift:0.##} for each gift that raised this person's affinity in the last {GiftBundle.DecayDays} days; others don't count"));
+        lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("不合心意", "Disliked"),
+            PreviewText.L($"{gift.DislikedAffinity}，不计以上各项；一次送多件也只扣一回", $"{gift.DislikedAffinity} instead of all the above, once per delivery however many you give"));
         return lb.Build();
     }
 

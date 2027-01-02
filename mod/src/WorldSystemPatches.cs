@@ -140,17 +140,12 @@ internal static class WorldSystemPatches
         if (PreviewText.DisableGodotIcalls || RoomContextRef == null || RoomRefineRequest == null) return;
         try
         {
-            Control? slotBtn = FindByName(__instance, "RoomRefineEquipment");
-            if (slotBtn == null || RoomRefineRequest.Invoke(__instance, null) is not GearRefineRequest req) return;
-            ScreenContext ctx = RoomContextRef(__instance);
-            if (ctx.Content.CraftModel.Refine is not GearRefineDefinition rules) return;
-
-            var preview = GearRefineService.Preview(world, ctx.Content, world.PlayerPersonId, req);
-            string tip = WorldSystemPreviewer.BuildRefineTooltip(preview, req, rules, ctx.Content, world.PlayerCharacter);
-            if (tip.Length > 0)
-            {
-                PatchUtil.SetTooltip(slotBtn, PreviewText.L("重炼机制", "Refine Mechanics"), tip, append: true);
-            }
+            // The equipment slot shows the item card on hover and never its TooltipText, so this goes on the note below it.
+            Control? ws = FindByName(__instance, "RoomRefineWorkspace");
+            Control? note = ws != null ? FindByName(ws, "RoomWorkNote") : null;
+            if (note == null || RoomRefineRequest.Invoke(__instance, null) is not GearRefineRequest { Kind: GearRefineKind.TierUp } req) return;
+            string tip = WorldSystemPreviewer.BuildTierUpWearNote(RoomContextRef(__instance).Content, world.PlayerCharacter, req.EntryId);
+            PatchUtil.SetTooltip(note, "", tip, append: true);
         }
         catch { }
     }
@@ -327,7 +322,8 @@ internal static class WorldSystemPatches
         {
             if (supplies || InteractionContextRef == null || GiftHealRow == null || GiftHealRow.Invoke(null, new[] { row }) is true) return;
             Control? bag = FindByName(__instance, "GiftBag") ?? FindByName(__instance, "InteractionGift");
-            if (bag != null)
+            // Compensation to someone with a grudge settles for a fixed amount instead.
+            if (bag != null && FindByName(bag, "ApologyHeader") == null)
             {
                 PatchUtil.SetTooltip(bag, PreviewText.L("赠礼机制", "Gift Mechanics"),
                     WorldSystemPreviewer.BuildGiftFormulaNote(InteractionContextRef(__instance).Content), append: true);
