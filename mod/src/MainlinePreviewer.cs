@@ -57,8 +57,8 @@ public static class MainlinePreviewer
             string? speakerId = prompt.Turns?
                 .Select(t => t.PersonId)
                 .FirstOrDefault(id => !string.IsNullOrEmpty(id) && id != world.PlayerPersonId);
-            var fakeChoice = new PendingChoiceEvent(
-                prompt.Title, "", roadTemplate.OptionList, roadTemplate.Kind, FigurePersonId: speakerId);
+            var fakeChoice = GameCompat.Create<PendingChoiceEvent>(prompt.Title, "", roadTemplate.OptionList, roadTemplate.Kind)
+                with { FigurePersonId = speakerId };
             var previews = RoadEventPreviewer.BuildPreviews(content, world, fakeChoice);
             return previews.TryGetValue(option.Id, out string? roadPreview) ? roadPreview : string.Empty;
         }

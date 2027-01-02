@@ -5,7 +5,6 @@ using Godot;
 using HarmonyLib;
 using Xgame.Application.Contracts;
 using Xgame.Application.Cultivation;
-using Xgame.Application.Samsara;
 using Xgame.Domain.Content;
 using Xgame.Domain.Cultivation;
 using Xgame.Domain.World;
@@ -17,7 +16,6 @@ namespace ClearChoices;
 
 internal static class ProgressionPatches
 {
-    private static readonly System.Reflection.MethodInfo? ScreenContextOf = AccessTools.PropertyGetter(typeof(ScreenController), "Context");
     private static readonly AccessTools.FieldRef<RealmStrokePicker, RealmCoreView?>? PickerViewRef =
         PatchUtil.SafeFieldRef<RealmStrokePicker, RealmCoreView?>("_view");
     private static readonly AccessTools.FieldRef<RealmStrokePicker, MethodBookCatalogDefinition?>? PickerBooksRef =
@@ -61,9 +59,6 @@ internal static class ProgressionPatches
 
         PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(RealmPanel), "GroupRow"),
             typeof(ProgressionPatches), postfix: nameof(AfterGroupRow));
-
-        PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(SamsaraScreen), "Ask"),
-            typeof(ProgressionPatches), postfix: nameof(AfterSamsaraAsk));
     }
 
     private static void AfterLeadsTip(RealmStrokePicker __instance, RealmStrokeCard card, bool qi, ref string __result)
@@ -281,27 +276,5 @@ internal static class ProgressionPatches
             }
         }
         catch { }
-    }
-
-    private static void AfterSamsaraAsk(SamsaraScreen __instance, SamsaraLife life)
-    {
-        if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowProgressionPreviews || PreviewText.DisableGodotIcalls) return;
-        try
-        {
-            if (life.Now is not { } ask || ScreenContextOf?.Invoke(__instance, null) is not ScreenContext context) return;
-            SamsaraModelDefinition model = context.Content.SamsaraModel;
-            for (int i = 0; i < ask.Options.Count; i++)
-            {
-                if (__instance.FindChild("SamsaraOption_" + i, recursive: true, owned: false) is Button button && !button.IsQueuedForDeletion())
-                {
-                    button.SetMeta("tooltip_title", PreviewText.T(ask.Options[i].Label));
-                    button.TooltipText = ProgressionPreviewer.BuildSamsaraOptionTooltip(life, ask.Options[i], model);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine("GUIXU_CLEAR_CHOICES_SAMSARA_ERR: " + ex.Message);
-        }
     }
 }

@@ -25,8 +25,10 @@ public static class ClearChoicesMod
     {
         ModConfig.Load(context.Folder);
         var harmony = new Harmony(context.ModId);
+        GuixuModShared.OldGameNotice.Install(harmony, context.Folder);
         ChoiceTooltipPatches.Apply(harmony);
         ProgressionPatches.Apply(harmony);
+        SamsaraPreview.Apply(harmony);
         NestedKeywordTooltip.Apply(harmony);
         LoreCorrectionPatches.Apply(harmony);
         BuildAndGearPatches.Apply(harmony);

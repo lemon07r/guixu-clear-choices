@@ -233,7 +233,7 @@ internal static class FoundationComparePanel
                 CustomMinimumSize = new Vector2(150f, 44f)
             };
             UiType.Apply(btn, UiType.Tier.Action);
-            if (active) InkSkin.Golden(btn); else InkSkin.VenueButton(btn);
+            if (active) GameCompat.Golden(btn); else InkSkin.VenueButton(btn);
             string tierName = t.Name;
             btn.Pressed += () =>
             {

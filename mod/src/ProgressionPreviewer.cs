@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using Xgame.Application.Contracts;
 using Xgame.Application.Cultivation;
-using Xgame.Application.Samsara;
 using Xgame.Application.World;
 using Xgame.Domain.Characters;
 using Xgame.Domain.Cognition;
@@ -44,7 +43,7 @@ public static class ProgressionPreviewer
         double Mana,
         double SwiftnessPct);
 
-    private static readonly WorldCharacter ComparisonSubject = new("clear.choices.preview",
+    private static readonly WorldCharacter ComparisonSubject = GameCompat.Create<WorldCharacter>("clear.choices.preview",
         new CharacterProfile("", "", null!, new[] { "fire" }, Array.Empty<string>(),
             new Dictionary<string, int>(), new Dictionary<string, double>(), ""),
         0, "", "", "", 1, 0, "", "", "");
@@ -580,25 +579,6 @@ public static class ProgressionPreviewer
                     $"Current Karma {player.Karma} -> +{pctText}% lightning damage per bolt" + (demon ? " (demonic reduction applied)" : "")));
         }
 
-        return lb.Build();
-    }
-
-    /// <summary>
-    /// Exact base odds behind the game's four-step wording. A life also carries hidden luck, which stays hidden here.
-    /// </summary>
-    public static string BuildSamsaraOptionTooltip(SamsaraLife life, SamsaraOption option, SamsaraModelDefinition model)
-    {
-        int stat = life.Stats.GetValueOrDefault(option.Stat, 5);
-        int pct = (int)Math.Round(Math.Clamp(option.Base + (stat - 5) * 0.07, 0.05, 0.95) * 100);
-        int big = life.Now?.Event.Big == true ? model.GainBig : 0;
-        var lb = new PreviewText.LedgerBuilder(6);
-        lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("基础成功率", "Base chance"),
-            PreviewText.L($"{pct}%（该项 {stat} 点，每点 ±7%；此世另有隐藏运气，实际会有浮动）",
-                $"{pct}% (stat {stat}, ±7% per point; this life's hidden luck shifts the real odds)"));
-        lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("成功阅历", "On success"), PreviewText.L($"+{life.Prize(option)} 阅历", $"+{life.Prize(option)} experience"));
-        lb.Row(SamsaraLife.Deadly(option) ? TooltipLedger.Tone.Loss : TooltipLedger.Tone.Muted, PreviewText.L("失败阅历", "On failure"),
-            PreviewText.L($"+{model.GainLose + big} 阅历", $"+{model.GainLose + big} experience")
-            + (SamsaraLife.Deadly(option) ? PreviewText.L("，此世就此结束", ", and this life ends") : ""));
         return lb.Build();
     }
 

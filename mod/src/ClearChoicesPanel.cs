@@ -214,7 +214,7 @@ internal static class ClearChoicesPanel
         UiType.Apply(btn, UiType.Tier.Action);
         if (value)
         {
-            InkSkin.Golden(btn);
+            GameCompat.Golden(btn);
         }
         else
         {

@@ -231,7 +231,7 @@ public static class BuildAndGearPreviewer
                 "status_resist" => PreviewText.L("状态抗性", "Status Resist"),
                 _ => PreviewText.T(stat)
             }));
-            if (gear.UntieredTierScale is { Count: > 0 } tierScale)
+            if (GameCompat.UntieredTierScale(gear) is { Count: > 0 } tierScale)
             {
                 string steps = string.Join(" / ", tierScale.Select(scale => scale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)));
                 lines.Add(PreviewText.L($"· {names}词条随品阶小幅增长：1–{tierScale.Count} 品基础倍率 ×{steps}。",

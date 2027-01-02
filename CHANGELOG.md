@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.1 (game 2.2.4, `bugbeta` branch)
+
+- **Older game versions**: the mod stopped loading partway on versions without Samsara. It now loads there, without the Samsara preview. Checked against 1.1.2 game code; only the latest `bugbeta` branch is supported.
+- **Older game notice**: if your game is older than the mod is made for, the main menu says so and explains how to switch to the newest branch. It disappears once the game catches up.
+
 ## v0.4.0 (game 2.2.3, `bugbeta` branch)
 
 - **Samsara**: hover a life choice to see its base success chance and the experience gained on success or failure. Fatal options are marked. The life's hidden luck stays hidden.

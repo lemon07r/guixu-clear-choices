@@ -133,7 +133,7 @@ internal static class WaveVerification
             var life = new SamsaraLife(lifeData, lifeModel, "bench", birth);
             foreach (SamsaraOption option in lifeData.Choices.SelectMany(c => c.Options))
             {
-                string samsaraTip = ProgressionPreviewer.BuildSamsaraOptionTooltip(life, option, lifeModel);
+                string samsaraTip = SamsaraPreview.BuildSamsaraOptionTooltip(life, option, lifeModel);
                 int pct = int.Parse(System.Text.RegularExpressions.Regex.Match(samsaraTip, @"(\d+)%（").Groups[1].Value);
                 var (low, high) = life.OddsOf(option) switch
                 {
