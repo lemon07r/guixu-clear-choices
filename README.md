@@ -1,6 +1,6 @@
 # 奇遇选项效果预览、剧情选择与筑基对比｜明示抉择 / Clear Choices: Event & Quest Outcomes (bugbeta 2.2.3)
 
-A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, targeting the `bugbeta` test branch, `2.2.3`) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
+A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, only the latest `bugbeta` branch is supported) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
 
 ---
 
