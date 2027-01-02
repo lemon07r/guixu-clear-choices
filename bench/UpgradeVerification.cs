@@ -37,6 +37,7 @@ internal static class UpgradeVerification
         VerifyChanceHidden(catalog, world, assert);
         VerifyRolls(catalog, world, assert);
         VerifyShopContext(catalog, world, assert);
+        RealRollVerification.Run(catalog, world, assert);
     }
 
     private static string Tip(JsonContentCatalog catalog, WorldSnapshot world, string kind, string option, WorldCharacter cast, IReadOnlyDictionary<string, string>? disabled = null)

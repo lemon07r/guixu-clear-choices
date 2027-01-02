@@ -41,6 +41,9 @@ public sealed class ModConfig
     [JsonPropertyName("revealUnknownCodexItems")]
     public bool RevealUnknownCodexItems { get; set; } = false;
 
+    [JsonPropertyName("showRealRolls")]
+    public bool ShowRealRolls { get; set; } = false;
+
     [JsonPropertyName("showBuildAndGearDetails")]
     public bool ShowBuildAndGearDetails { get; set; } = true;
 

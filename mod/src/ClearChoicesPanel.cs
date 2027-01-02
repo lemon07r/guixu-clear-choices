@@ -193,6 +193,7 @@ internal static class ClearChoicesPanel
 
         AddSection("Fog Overrides (Opt-in) / 迷雾透视（默认关闭）");
         AddToggle("Reveal Hidden Situations / 透视未识破局势", cfg.RevealHiddenSituations, v => cfg.RevealHiddenSituations = v);
+        AddToggle("Show Real Roll Results / 显示真实随机结果", cfg.ShowRealRolls, v => cfg.ShowRealRolls = v);
         AddToggle("Preview Unrecognized Codex Items / 预览未收录图鉴物品", cfg.RevealUnknownCodexItems, v => cfg.RevealUnknownCodexItems = v);
     }
 

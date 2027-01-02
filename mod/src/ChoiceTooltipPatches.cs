@@ -15,7 +15,7 @@ namespace ClearChoices;
 
 internal static class ChoiceTooltipPatches
 {
-    private static readonly ConditionalWeakTable<EventPrompt, IReadOnlyDictionary<string, string>> PromptPreviews = new();
+    private static readonly ConditionalWeakTable<EventPrompt, Func<IReadOnlyDictionary<string, string>>> PromptPreviews = new();
 
     private static readonly AccessTools.FieldRef<EventScrollPanel, EventPrompt?>? EventPromptRef =
         PatchUtil.SafeFieldRef<EventScrollPanel, EventPrompt?>("_prompt");
@@ -74,7 +74,16 @@ internal static class ChoiceTooltipPatches
             var previews = RoadEventPreviewer.BuildPreviews(context.Content, world, choice);
             if (previews.Count > 0)
             {
-                PromptPreviews.AddOrUpdate(__result, previews);
+                bool real = RealRolls.On;
+                PromptPreviews.AddOrUpdate(__result, () =>
+                {
+                    if (real != RealRolls.On)
+                    {
+                        previews = RoadEventPreviewer.BuildPreviews(context.Content, world, choice);
+                        real = RealRolls.On;
+                    }
+                    return previews;
+                });
             }
         }
         catch (Exception ex)
@@ -97,11 +106,12 @@ internal static class ChoiceTooltipPatches
         {
             EventPrompt? prompt = EventPromptRef(__instance);
             List<Button> buttons = EventButtonsRef(__instance);
-            if (prompt == null || buttons.Count == 0 || !PromptPreviews.TryGetValue(prompt, out var previews))
+            if (prompt == null || buttons.Count == 0 || !PromptPreviews.TryGetValue(prompt, out var build))
             {
                 return;
             }
 
+            var previews = build();
             var byId = prompt.Options.ToDictionary(o => o.Id, StringComparer.Ordinal);
             for (int i = 0; i < buttons.Count; i++)
             {
@@ -115,6 +125,7 @@ internal static class ChoiceTooltipPatches
                 }
 
                 if (btn.HasMeta("clear_choices_applied")) continue;
+                FollowRolls(btn, () => build().GetValueOrDefault(opt.Id), () => ReferenceEquals(EventPromptRef(__instance), prompt));
                 btn.TooltipText = PatchUtil.MergeTooltip(btn.TooltipText, preview);
                 btn.SetMeta("clear_choices_applied", true);
                 btn.SetMeta("tooltip_title", opt.Label);
@@ -124,6 +135,29 @@ internal static class ChoiceTooltipPatches
         {
             Console.WriteLine("GUIXU_CLEAR_CHOICES_EVENT_FILL_ERR: " + ex.Message);
         }
+    }
+
+    // F7 can switch previews or real rolls while the choice is open. Call before the tooltip gets its first preview.
+    private static void FollowRolls(Button btn, Func<string?> build, Func<bool> current)
+    {
+        string hint = btn.TooltipText;
+        static (bool On, bool Real) Now() => (ModConfig.Current.Enabled && ModConfig.Current.ShowRoadAndEncounters, RealRolls.On);
+        var shown = Now();
+        btn.MouseEntered += () =>
+        {
+            // The game disables a button when a fight becomes unavoidable, and says so in its own tooltip.
+            if (shown == Now() || btn.Disabled) return;
+            try
+            {
+                if (!current()) return;
+                shown = Now();
+                btn.TooltipText = shown.On ? PatchUtil.MergeTooltip(hint, build() ?? "") : hint;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("GUIXU_CLEAR_CHOICES_REAL_ROLLS_ERR: " + ex.Message);
+            }
+        };
     }
 
     private static void AfterMainlineContinue(MainlineDialoguePanel __instance)
@@ -168,10 +202,12 @@ internal static class ChoiceTooltipPatches
                     : (PatchUtil.FindChildLabelText(btn) ?? PreviewText.T(opt.Label));
                 btn.SetMeta("tooltip_title", title);
                 string? shown = null;
+                bool real = RealRolls.On;
                 btn.MouseEntered += () =>
                 {
                     bool current = ModConfig.Current.Enabled && ModConfig.Current.ShowMainlineDialogues
                         && ReferenceEquals(MainlinePromptRef(__instance), prompt) && ReferenceEquals(context.GetActiveWorld(), world);
+                    if (real != RealRolls.On) (shown, real) = (null, RealRolls.On);
                     btn.TooltipText = current ? PatchUtil.MergeTooltip(hint, shown ??= OnePreview(world, context.Content, prompt, opt, guidance)) : hint;
                 };
             }
@@ -212,6 +248,8 @@ internal static class ChoiceTooltipPatches
                 if (!previews.TryGetValue(opt.Id, out string? preview) || string.IsNullOrEmpty(preview)) continue;
 
                 if (btn.HasMeta("clear_choices_applied")) continue;
+                FollowRolls(btn, () => RoadEventPreviewer.BuildPreviews(context.Content, world, door).GetValueOrDefault(opt.Id),
+                    () => ReferenceEquals(DoorChoiceRef(__instance), door) && ReferenceEquals(context.GetActiveWorld(), world));
                 btn.TooltipText = PatchUtil.MergeTooltip(btn.TooltipText, preview);
                 btn.SetMeta("clear_choices_applied", true);
                 string title = !string.IsNullOrEmpty(btn.Text)

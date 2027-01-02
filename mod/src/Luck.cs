@@ -9,7 +9,8 @@ using Xgame.GodotPresentation.Ui;
 namespace ClearChoices;
 
 // The game rolls from the world seed, so running a choice in the real world already yields its coming result. Agreed()
-// runs it only under fixed trial seeds and keeps the lines they all share, so nothing shown can depend on the real roll.
+// runs it only under fixed trial seeds and keeps the lines they all share, so nothing shown can depend on the real roll,
+// unless the player turned on real rolls in F7.
 // That is a sample, so a choice that rolls always says so. The hook only counts seed use; it never changes what the game gets.
 public static class Luck
 {
@@ -65,6 +66,7 @@ public static class Luck
     {
         try
         {
+            if (RealRolls.On) return Real(world, choice);
             bool luck = !Hooked;
             Outcome? first = null;
             string[] lines = Array.Empty<string>();
@@ -86,6 +88,16 @@ public static class Luck
             Console.WriteLine("GUIXU_CLEAR_CHOICES_DRYRUN_SKIPPED: " + ex.Message);
             return null;
         }
+    }
+
+    // Seed reads can't decide on the note: the game also reads it for things the choice doesn't touch, and remembers some of them.
+    private static string? Real(WorldSnapshot world, Func<WorldSnapshot, Outcome?> choice)
+    {
+        if (choice(world) is not { } outcome) return null;
+        if (TrialSeeds.All(seed => choice(world with { WorldSeed = seed }) == outcome)) return LedgerFit.Wrap(outcome.Text);
+        var lb = new PreviewText.LedgerBuilder();
+        lb.Tail(RealRolls.Note);
+        return lb.Build(outcome.Text);
     }
 
     private static string Header => TooltipLedger.Group(PreviewText.L("结果预览", "Outcome Preview"));

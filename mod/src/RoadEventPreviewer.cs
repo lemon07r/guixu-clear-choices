@@ -253,6 +253,17 @@ public static class RoadEventPreviewer
         return pool.ToList();
     }
 
+    private static void AppendPouch(
+        PreviewText.LedgerBuilder lb, WorldSnapshot world, IContentCatalog content, EventTemplateDefinition? template, EventOptionDefinition opt, WorldCharacter? cast)
+    {
+        if (!RealRolls.On || template == null || opt.LootContainer == null || RealRolls.Pouch(world, content, template, opt, cast) is not { } bag) return;
+        foreach (var (label, value) in RealRolls.Contents(bag, content))
+        {
+            lb.Row(TooltipLedger.Tone.Gain, PreviewText.L($"袋中 · {label}", $"Inside · {label}"), value);
+        }
+        lb.Tail(RealRolls.Note);
+    }
+
     private static void AppendResolvedOption(
         PreviewText.LedgerBuilder lb,
         WorldSnapshot world,
@@ -268,11 +279,25 @@ public static class RoadEventPreviewer
         if (opt.Contest != null)
         {
             int pct = RoadEventRules.ContestChance(opt.Contest.Kind, world, content, cast);
-            lb.Group(PreviewText.L($"判定成功 ({pct}%)", $"If Succeeds ({pct}%)"));
-            AppendEntries(lb, EffectDescriber.DescribeEffects(
-                world, content, opt.EffectList, cast, template, opt.LootContainer, opt.SettlementOwner, showHidden, roadRewardScaling, identity));
+            bool? won = RealRolls.On && template != null ? RealRolls.WinsContest(world, content, template, opt, cast) : null;
+            if (won is { } real)
+            {
+                lb.Group(real ? PreviewText.L($"真实结果：判定成功（原本 {pct}%）", $"Real Result: Succeeds ({pct}% success chance)")
+                    : PreviewText.L($"真实结果：判定失败（原本成功率 {pct}%）", $"Real Result: Fails ({pct}% success chance)"));
+                lb.Tail(RealRolls.Note);
+            }
+            if (won != false)
+            {
+                if (won == null) lb.Group(PreviewText.L($"判定成功 ({pct}%)", $"If Succeeds ({pct}%)"));
+                var winEntries = EffectDescriber.DescribeEffects(
+                    world, content, opt.EffectList, cast, template, opt.LootContainer, opt.SettlementOwner, showHidden, roadRewardScaling, identity);
+                AppendEntries(lb, winEntries);
+                if (won == true && winEntries.Count == 0) lb.Row(TooltipLedger.Tone.Muted, PreviewText.L("后果", "Effect"), PreviewText.L("无数值变化", "No mechanical effect"));
+                AppendPouch(lb, world, content, template, opt, cast);
+                if (won == true) return;
+            }
 
-            lb.Group(PreviewText.L($"判定失败 ({100 - pct}%)", $"If Fails ({100 - pct}%)"));
+            if (won == null) lb.Group(PreviewText.L($"判定失败 ({100 - pct}%)", $"If Fails ({100 - pct}%)"));
             var failEffects = opt.Contest.FailEffects ?? new List<EffectInstruction>();
             if (failEffects.Count == 0)
             {
@@ -306,6 +331,7 @@ public static class RoadEventPreviewer
         {
             AppendEntries(lb, entries);
         }
+        AppendPouch(lb, world, content, template, opt, cast);
 
         if (showHidden && template != null && RoadEventRules.IsGoodDeed(template, opt, cast?.PersonId))
         {
@@ -385,6 +411,13 @@ public static class RoadEventPreviewer
                 int pct = outmatch ? 100 : (int)Math.Round(Math.Min(0.95, baseChance) * 100.0);
 
                 lb.Group(PreviewText.L("避走概率", "Escape Preview"));
+                if (RealRolls.On)
+                {
+                    bool away = RealRolls.Escapes(world, encounter, content, left, Math.Min(0.95, baseChance));
+                    lb.Row(away ? TooltipLedger.Tone.Gain : TooltipLedger.Tone.Loss, RealRolls.Title,
+                        away ? PreviewText.L("成功脱身", "You get away") : PreviewText.L("被追上", "It catches you"));
+                    lb.Tail(RealRolls.Note);
+                }
                 lb.Row(outmatch ? TooltipLedger.Tone.Gain : TooltipLedger.Tone.Plain,
                     PreviewText.L("脱身成算", "Escape Chance"),
                     outmatch ? PreviewText.L("100% (实力碾压)", "100% (Outmatch)")
@@ -400,6 +433,13 @@ public static class RoadEventPreviewer
             else if (opt.Id == "fight")
             {
                 lb.Group(PreviewText.L("交战详情", "Combat Preview"));
+                if (RealRolls.On)
+                {
+                    BeastSpecies foe = encounter.FightingSpecies;
+                    int stage = RealRolls.BeastStage(world, encounter, content);
+                    lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("妖兽真实修为", "Beast's Real Stage"),
+                        PreviewText.L($"{foe.Realm}{stage}层", $"{PreviewText.T(foe.Realm)}, stage {stage}"));
+                }
                 lb.Row(TooltipLedger.Tone.Loss,
                     PreviewText.L("战斗风险", "Risk"),
                     PreviewText.L("生死相搏 (可尝试撤退)", "Lethal combat (retreat allowed)"));
@@ -412,6 +452,13 @@ public static class RoadEventPreviewer
             else if (opt.Id == "tame")
             {
                 lb.Group(PreviewText.L("收服后果", "Taming Preview"));
+                if (RealRolls.On)
+                {
+                    bool tamed = RealRolls.Tames(world, encounter, content);
+                    lb.Row(tamed ? TooltipLedger.Tone.Gain : TooltipLedger.Tone.Loss, RealRolls.Title,
+                        tamed ? PreviewText.L("收服成功", "Tamed") : PreviewText.L("收服失败", "Refuses you"));
+                    lb.Tail(RealRolls.Note);
+                }
                 lb.Row(TooltipLedger.Tone.Loss,
                     PreviewText.L("失手后果", "On Failure"),
                     PreviewText.L("当场开战，妖兽先手 (不可撤退)", "Ambushed combat, beast acts first"));

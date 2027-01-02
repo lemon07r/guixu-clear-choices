@@ -180,12 +180,12 @@ internal static class PurityVerification
         {
             var tips = open();
             var again = open();
-            if (tips.Count != again.Count || tips.Any(t => again.GetValueOrDefault(t.Key) != t.Value)) Console.WriteLine("LEAK reopening the same choice changed its preview: " + tips.Keys.FirstOrDefault());
+            if (tips.Count != again.Count || tips.Any(t => again.GetValueOrDefault(t.Key) != t.Value)) Console.WriteLine("LEAK reopening the same choice changed its preview: " + string.Join(" || ", tips.Where(t => again.GetValueOrDefault(t.Key) != t.Value).Select(t => t.Key + ": " + (t.Value + "\n--- then ---\n" + again.GetValueOrDefault(t.Key)).Replace("\n", " / "))));
             return tips;
         }
-        (config.ShowHiddenDetails, config.RevealHiddenSituations) = (true, true);
+        (config.ShowHiddenDetails, config.RevealHiddenSituations, config.ShowRealRolls) = (true, true, true);
         Twice();
-        (config.ShowHiddenDetails, config.RevealHiddenSituations) = (defaults.ShowHiddenDetails, defaults.RevealHiddenSituations);
+        (config.ShowHiddenDetails, config.RevealHiddenSituations, config.ShowRealRolls) = (defaults.ShowHiddenDetails, defaults.RevealHiddenSituations, defaults.ShowRealRolls);
         var shown = Twice();
         (config.ShowHiddenDetails, config.RevealHiddenSituations) = (hidden, reveal);
         return shown;

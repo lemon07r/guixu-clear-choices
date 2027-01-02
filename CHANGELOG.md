@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.5.1 (game 2.3.0, `bugbeta` branch)
+
+- **Show Real Roll Results (new in `F7`, off by default)**: the game decides its "random" results in advance, and this option shows them before you choose:
+  - **Story choices**: the exact result, such as what is inside a pouch on sale. v0.4.1 did this without saying so, and v0.5.0 removed it.
+  - **Road events**: whether a skill check succeeds, and what is inside a pouch.
+  - **Beast encounters**: the beast's real stage, whether you get away, and whether it accepts your contract.
+  - **Samsara**: the success chance with this life's hidden luck, and what the choice will lead to.
+- The tooltip marks these as the real result. Doing something else first or letting days pass can change one.
+- You can switch the option while a choice is open. Hover the choice again to see the change. With it off, previews work as in v0.5.0.
+
 ## v0.5.0 (game 2.3.0, `bugbeta` branch)
 
 - **Upcoming rolls stay hidden**: story previews could show the exact result of a roll before you chose, such as what is inside a pouch on sale. The mod now tries such a choice only under several made-up rolls, never the real one, lists the lines they all share, and notes that chance is involved. This is a sample, so a rare result can still differ from what is listed.

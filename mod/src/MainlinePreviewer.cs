@@ -55,7 +55,8 @@ public static class MainlinePreviewer
             ?? (sceneId != null ? content.Events.ForKind(sceneId) : null);
         if (roadTemplate != null && roadTemplate.HasDialogue)
         {
-            string? speakerId = prompt.Turns?
+            // The game settles against the person bound to the event, who may not be the first to speak.
+            string? speakerId = world.PendingRoadEvent is { } pending && pending.Kind == roadTemplate.Kind ? pending.CastPersonId : prompt.Turns?
                 .Select(t => t.PersonId)
                 .FirstOrDefault(id => !string.IsNullOrEmpty(id) && id != world.PlayerPersonId);
             var fakeChoice = GameCompat.Create<PendingChoiceEvent>(prompt.Title, "", roadTemplate.OptionList, roadTemplate.Kind)
@@ -136,7 +137,7 @@ public static class MainlinePreviewer
         {
             string herbId = script?.CliffHerbItemId ?? "";
             string herbName = herbId.Length > 0 ? PreviewText.ItemName(content, herbId) : PreviewText.L("悬崖灵草", "Cliff Herb");
-            if (optionId == "climb")
+            if (optionId == "climb" && !RealRolls.On)
             {
                 int before = VitalsModel.CurrentVitality(world.PlayerCharacter, content.CultivationModel, content.CultivationMethods);
                 int after = VitalsModel.CurrentVitality(
@@ -431,9 +432,9 @@ public static class MainlinePreviewer
                 {
                     lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("战利灵石", "Loot Stones"), $"+{bag.Stones}");
                 }
-                foreach (ItemStack s in bag.Items.Take(4))
+                foreach (var s in bag.Items.GroupBy(i => i.ItemId, StringComparer.Ordinal).Take(RealRolls.On ? 12 : 4))
                 {
-                    lb.Row(TooltipLedger.Tone.Gain, PreviewText.ItemName(content, s.ItemId), $"+×{s.Quantity}");
+                    lb.Row(TooltipLedger.Tone.Gain, PreviewText.ItemName(content, s.Key), $"+×{s.Sum(i => i.Quantity)}");
                 }
             }
             else
