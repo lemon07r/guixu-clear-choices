@@ -12,7 +12,11 @@ Concise guide for coding agents working in this repository.
   - `ClearChoicesPanel.cs` — `F7` scrollable InkSkin settings modal (`CanvasLayer` 142).
   - `PatchUtil.cs` & `LiveContext.cs` — Safe Harmony patch/field-ref helpers, tooltip merging, and live `ScreenContext` / `WorldSnapshot` lookup.
   - `PreviewText.cs` — Safe bilingual ZH/EN helpers (`DisableGodotIcalls` for headless bench) and `LedgerBuilder` (`TooltipLedger` wrapper).
+  - `LedgerFit.cs` — Wraps rows too wide for the game's tooltip, which never wraps them itself. Its glyph widths and limit come from the game's font and `ItemTooltip` layout; recheck both if they change.
   - `EffectDescriber.cs` — Pure read-only interpreter for all 31 `EffectType` values (including establishing and releasing ties), `LootContainerDefinition`, and `SettlementOwner`.
+  - `SettlementPreviewer.cs` — Facts for options the game settles in its own code (debts, loans, ransom, public enemy). Anything unread says "Not previewed"; never guess.
+  - `Luck.cs` — Counts seed reads (`DeterministicRng.DeriveSeed`) on the previewing thread, never changing what the game gets. `Luck.Agreed` runs a choice only under fixed trial seeds, never the real one, and keeps the lines they share, with a note if it rolls, or null if it can't tell.
+  - `QuietScope.cs` — Makes the game's global observers read as unset on the previewing thread. Wrap every dry-run in it; never assign those delegates. If `QuietScope.Hooked` is false, run nothing that could reach an observer.
   - `RoadEventPreviewer.cs` — Pure previewer for `PendingChoiceEvent` (`road.*`, `travel_encounter`, `realm_form`, door/visitor choices).
   - `MainlinePreviewer.cs` — Pure previewer for `recall:*` and guarded zero-mutation dry-run (`MainlineService.Act` / `RootlessMainlineService.Act` + `WorldSnapshot` diff).
   - `ChoiceTooltipPatches.cs` — Harmony postfixes on `EventPromptFactory.Choice`, `EventScrollPanel.Fill`, `MainlineDialoguePanel.Continue`, `InteractionPanel.ShowDoor`.
@@ -22,7 +26,7 @@ Concise guide for coding agents working in this repository.
   - `BuildAndGearPreviewer.cs` & `BuildAndGearPatches.cs` — Fortunes, affix stacking, Spiritual Root demand shifts, Character Sheet stats/Spirit Sense, and Pill Pool / Toxin rules.
   - `CombatPreviewer.cs` & `CombatPatches.cs` — `BattleFaceoff` stakes/multipliers/capture breakdown and `MethodPanel` scaling/cost rules.
   - `WorldSystemPreviewer.cs` & `WorldSystemPatches.cs` — Forge, GearRefine, Shop, Auction, Stone Workshop, Medicine Trial, Arrays, Beast Tribulation, and Social/Faction transparency.
-- `bench/` — Headless verification suite (`Program.cs`, `ProgressionDump.cs`, `WaveVerification.cs`) against real `GuixuMortalRealm.pck` + game DLLs.
+- `bench/` — Headless verification suite (`Program.cs`, `ProgressionDump.cs`, `WaveVerification.cs`, `UpgradeVerification.cs`; `PurityVerification.cs` plays the same seed with and without previews in separate processes; `VarianceReport.cs` lists which story options depend on luck) against real `GuixuMortalRealm.pck` + game DLLs.
 
 ## Build and verify
 
@@ -42,6 +46,7 @@ tools/verify.sh ../better-auto/mod ../crafting-optimizer/mod   # and all three m
 
 - Mod ID, Workshop ID, hotkeys and opt-in defaults are fixed. Workshop titles are Chinese first.
 - All player text is bilingual.
+- The game rolls from `WorldSeed`, so a dry-run of the real world already contains the coming result, and even filtering it by other seeds leaks the roll. Never show one without `Luck.Agreed`. It compares a sample of seeds, so never call its result certain.
 - One failed hook must disable only its own feature.
 - Commits carry no AI attribution. Release with `better-auto/tools/workshop-uploader` and always update the existing Workshop item.
 - Never mutate `WorldSnapshot`, invoke `CashLedger.Sink`, or trigger Godot icalls without guarding for headless runs.

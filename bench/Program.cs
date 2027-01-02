@@ -34,6 +34,12 @@ internal static class Program
         string pckPath = Path.Combine(gameDir, "GuixuMortalRealm.pck");
         string modDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../mod"));
 
+        if (args.Contains("--check-refs"))
+        {
+            var paths = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+            return GuixuBench.ReferenceCheck.Run(paths[0], paths.Skip(1).SelectMany(dir => Directory.GetFiles(Path.Combine(dir, "code"), "*.dll")).ToArray()) ? 0 : 1;
+        }
+
         if (args.Contains("--verify-loader"))
         {
             return GuixuBench.LoaderCheck.Run(args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).DefaultIfEmpty(modDir).ToArray(), gameDir, out _) ? 0 : 1;
@@ -52,6 +58,10 @@ internal static class Program
         }
         Console.WriteLine("PASS: a damaged config.json is backed up, or left in place if the backup fails.");
 
+        var harmony = new HarmonyLib.Harmony("clear.choices.bench");
+        QuietScope.Apply(harmony);
+        Luck.Apply(harmony);
+        LayoutVerification.Watch();
         ModConfig.Current.Enabled = true;
         ModConfig.Current.ShowRoadAndEncounters = true;
         ModConfig.Current.ShowMainlineDialogues = true;
@@ -62,6 +72,20 @@ internal static class Program
 
         WorldSnapshot world = CreateTestWorld(catalog, mainLineOff: false);
         WorldSnapshot rootlessWorld = CreateTestWorld(catalog, mainLineOff: true);
+
+        if (args.Contains("--variance"))
+        {
+            return VarianceReport.Run();
+        }
+        if (args.Contains("--purity"))
+        {
+            return PurityVerification.RunPairs();
+        }
+        if (args.FirstOrDefault(a => a.StartsWith("--purity-walk=", StringComparison.Ordinal)) is { } walk)
+        {
+            PurityVerification.Walk(catalog, walk["--purity-walk=".Length..]);
+            return 0;
+        }
 
         if (args.Contains("--dump-progression"))
         {
@@ -78,6 +102,8 @@ internal static class Program
         ProgressionDump.VerifyFoundationPlatforms(catalog, world, Assert);
         string worldBeforeJson = JsonSerializer.Serialize(world);
         WaveVerification.RunAll(catalog, world, Assert);
+        UpgradeVerification.RunAll(catalog, world, Assert);
+        LayoutVerification.Report(Assert);
         Assert(JsonSerializer.Serialize(world) == worldBeforeJson, "WorldSnapshot mutated during WaveVerification!");
 
         if (_failures > 0)
@@ -90,19 +116,19 @@ internal static class Program
         return 0;
     }
 
-    private static WorldSnapshot CreateTestWorld(JsonContentCatalog catalog, bool mainLineOff)
+    internal static WorldSnapshot CreateTestWorld(JsonContentCatalog catalog, bool mainLineOff, string scenario = "old_cave_heir", int seed = 424242)
     {
         var roll = new CharacterRollService(catalog);
         var profile = roll.Roll("测试", "男", 12345);
         var country = catalog.Countries.First(c => c.Playable);
         var county = catalog.Counties.First(c => c.Playable && c.CountryId == country.Id);
         var draft = new NewGameDraft(
-            ScenarioId: "old_cave_heir",
+            ScenarioId: scenario,
             CountryId: country.Id,
             CountyId: county.Id,
             Character: profile,
             MainlineOff: mainLineOff);
-        return new WorldCreationService(catalog).Create(draft, worldSeed: 424242);
+        return new WorldCreationService(catalog).Create(draft, worldSeed: seed);
     }
 
     private static void Assert(bool condition, string message)

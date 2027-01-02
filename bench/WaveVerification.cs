@@ -82,7 +82,7 @@ internal static class WaveVerification
 
         // Qi stroke tooltip in ZH & EN
         var view = RealmCoreService.View(world, player, catalog);
-        var card = new RealmStrokeCard("body", "体", "重气血、杀伐、遁速", true, 0, 0, "", 0, null, "灵海道台");
+        var card = new RealmStrokeCard("body", "体", "重气血、杀伐、遁速", true, Leads: "灵海道台");
         foreach (bool en in new[] { false, true })
         {
             PreviewText.ForceEnglish = en;
@@ -112,14 +112,14 @@ internal static class WaveVerification
         var view = RealmCoreService.View(world, player, catalog);
 
         // Hunyuan Golden Core halving + live Foundation offer/kept counts
-        var fCard = new RealmStrokeCard("five", "混元", "", true, 0, 0, "混元功", 1, new[] { "metal" }, "混元金丹");
+        var fCard = new RealmStrokeCard("five", "混元", "", true, Moves: 1, Elements: new[] { "metal" }, Leads: "混元金丹");
         string danTip = ProgressionPreviewer.BuildFoundationStrokeTooltip(view, fCard, catalog.MethodBooks, model);
         assert(danTip.Contains("混元") && danTip.Contains("2.5%"), $"Hunyuan should show halved 2.5% min CoreClassPct:\n{danTip}");
         assert(danTip.Contains($"{RealmCoreRules.FoundationOfferSize} 类") && danTip.Contains($"{RealmCoreRules.FoundationKeptSize} 个"),
             $"Foundation stroke tooltip should mention live offer ({RealmCoreRules.FoundationOfferSize}) and kept ({RealmCoreRules.FoundationKeptSize}) counts:\n{danTip}");
 
         // Spirit stroke tooltip (clan vs heir vs insight)
-        var clanCard = new RealmStrokeCard("clan", "散给族人", "荫及同郡族人同门", true, 0, 0, "", 0, null, "");
+        var clanCard = new RealmStrokeCard("clan", "散给族人", "荫及同郡族人同门", true);
         string spiritTip = ProgressionPreviewer.BuildSpiritStrokeTooltip(view, clanCard, catalog, player, world);
         assert(spiritTip.Contains("55%") && spiritTip.Contains("散给族人"), $"Spirit clan pick #1 should show 55%:\n{spiritTip}");
 
@@ -508,8 +508,9 @@ internal static class WaveVerification
                 new BattleActorView(foeId, "妖兽", 1, 500, 0, 500, 0, true, species.Id, person) { CombatRealm = wildRealm }
             }, Array.Empty<CombatLogEntry>(), null, Interactive: true);
         string wildTip = CombatPreviewer.BuildFaceoffBreakdown(catalog, world, FoeView("beast.wild.test"), 0);
-        assert(wildTip.Contains($"野生{wildRealm}") && wildTip.Contains($"气血额外 ×{vit:0.##}") && wildTip.Contains($"杀伐/道法 ×{dmg:0.##}")
-               && wildTip.Contains($"御伐/御法 {guard:0.#}") && wildTip.Contains($"状态抗性 {resist:0.#}"),
+        string wildRows = LayoutVerification.Values(wildTip);
+        assert(wildRows.Contains($"野生{wildRealm}") && wildRows.Contains($"气血额外×{vit:0.##}") && wildRows.Contains($"杀伐/道法×{dmg:0.##}")
+               && wildRows.Contains($"御伐/御法{guard:0.#}") && wildRows.Contains($"状态抗性{resist:0.#}"),
             $"Wild {wildRealm} foe should show wild-only overrides:\n{wildTip}");
         var petWorld = world with
         {

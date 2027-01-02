@@ -302,34 +302,20 @@ public static class BuildAndGearPreviewer
             }
         }
 
+        if (world != null && def.Knowledge?.CombatMethodId is { Length: > 0 } moveId
+            && content.CombatMethods.FirstOrDefault(m => m.Id == moveId) is { } move)
+        {
+            lines.AddRange(MoveBookNotes(world, content, move, shopGood));
+        }
+
         if (def.Knowledge?.MethodId is { Length: > 0 } methodId
             && content.CultivationMethods.Find(methodId) is { Trade: { } trade } method)
         {
-            string yieldText = trade.YieldPct != 0
-                ? PreviewText.L($"修炼进境 {PreviewText.Signed(trade.YieldPct)}%", $"Cultivation progress {PreviewText.Signed(trade.YieldPct)}%")
-                : PreviewText.L("无进境倍率修正", "No progress modifier");
-            string fieldText = trade.AnyField
-                ? PreviewText.L("；无视本地灵地且不耗当地灵气（固定按本境相称灵地池结算）", "; ignores local Spirit Land & drains 0 local Qi (uses realm-matched pool)")
-                : "";
-            string tollText = "";
-            if (trade.Toll != null && trade.EveryDays > 0)
-            {
-                tollText = trade.Toll.Kind switch
-                {
-                    MethodToll.LifespanDays => PreviewText.L($"；每正修 {trade.EveryDays} 日折寿 {trade.Toll.Amount} 日（满 {PracticeTradeRules.LifespanDaysPerYear} 日扣 1 年天年）",
-                        $"; every {trade.EveryDays} seclusion days costs {trade.Toll.Amount} lifespan days ({PracticeTradeRules.LifespanDaysPerYear}d = 1 yr)"),
-                    MethodToll.Mood => PreviewText.L($"；每正修 {trade.EveryDays} 日心境 -{trade.Toll.Amount}",
-                        $"; every {trade.EveryDays} seclusion days reduces State of Mind by {trade.Toll.Amount}"),
-                    MethodToll.Karma => PreviewText.L($"；每正修 {trade.EveryDays} 日记 {trade.Toll.Amount} 点不可消业力（无苦主可还）",
-                        $"; every {trade.EveryDays} seclusion days adds {trade.Toll.Amount} indelible Karma"),
-                    _ => ""
-                };
-            }
-            string daysNote = player != null
-                ? PreviewText.L($"；当前已累计正修 {PracticeTradeRules.DaysOf(player, method.Id)} 日（仅主动闭关正修计入，旁带/双修等不触发代价）",
-                    $"; cumulative seclusion days: {PracticeTradeRules.DaysOf(player, method.Id)} (applies only to active seclusion; incidental cross-training incurs 0 toll)")
-                : PreviewText.L("；仅主动闭关正修计入累计天数与代价，出关不重置", " (tracks cumulative days in active seclusion only; persists across retreats)");
-            lines.Add(PreviewText.L("· 功法取舍：", "· Method Trade-off: ") + yieldText + fieldText + tollText + daysNote + ".");
+            // The tooltip already lists yield, field and toll; only the player's running count is missing there.
+            int practised = player != null ? PracticeTradeRules.DaysOf(player, method.Id) : 0;
+            lines.Add(PreviewText.L(
+                $"· 功法取舍：已累计正修 {practised} 日。仅主动闭关正修计入，旁带与双修不触发代价，出关不重置。",
+                $"· Method Trade-off: {practised} seclusion days so far. Only active seclusion counts; incidental and dual practice cost nothing, and leaving doesn't reset it."));
         }
 
         // effects.json rawBeastCorePct(ByTier) is baked into the core's cultivation_progress amount at authoring
@@ -365,6 +351,37 @@ public static class BuildAndGearPreviewer
         }
 
         return string.Join("\n", lines.Where(l => !string.IsNullOrEmpty(l)));
+    }
+
+    // The tooltip itself covers whether the move is known, its realm gate and what it does.
+    private static IEnumerable<string> MoveBookNotes(WorldSnapshot world, IContentCatalog content, CombatMethodDefinition move, bool shopGood)
+    {
+        WorldCharacter player = world.PlayerCharacter;
+        if (ArtLearning.CanUse(player, move.Id))
+        {
+            yield break;
+        }
+        int read = player.MethodsOrEmpty.BookReadingDays?.GetValueOrDefault(move.Id + "|0") ?? 0;
+        if (read > 0)
+        {
+            // Counted in units of study, not days: insight and libraries speed it up.
+            int total = BookRetreatService.StudyReadingDays(ArtLearning.StudyDays(move));
+            int pct = Math.Clamp(read * 100 / Math.Max(1, total), 1, 99);
+            yield return PreviewText.L(
+                $"· 参悟进度：约 {pct}%，再读从此处续上。",
+                $"· Study progress: about {pct}%; studying resumes from there.");
+        }
+        if (shopGood)
+        {
+            bool Same(ItemStack s) => s.Quantity > 0 && content.Items.Find(s.ItemId)?.Knowledge?.CombatMethodId == move.Id;
+            bool bag = player.Items.Any(Same);
+            if (bag || world.HomeWarehouseList.Any(w => w.OwnerPersonId == player.PersonId && w.Items.Any(Same)))
+            {
+                yield return PreviewText.L(
+                    $"· 已有同一本：{(bag ? "行囊" : "家中库房")}里有一本还没读，一招只需一本。",
+                    $"· Duplicate: an unread copy is already in your {(bag ? "bag" : "home storage")}; one copy teaches the move.");
+            }
+        }
     }
 
     public static string BuildItemPrefixWarning(

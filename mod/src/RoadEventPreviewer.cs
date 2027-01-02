@@ -29,11 +29,33 @@ public static class RoadEventPreviewer
         PendingChoiceEvent choice)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (world == null || choice.Options.Count == 0)
+        if (world == null)
         {
             return result;
         }
 
+        using var quiet = new QuietScope();
+        foreach (EventOptionDefinition option in choice.Options)
+        {
+            // The game already says why a disabled option can't be picked.
+            if (choice.Disabled?.ContainsKey(option.Id) == true) continue;
+            try
+            {
+                foreach (var (id, preview) in BuildPreview(content, world, choice with { Options = new[] { option } })) result[id] = preview;
+                result.TryAdd(option.Id, MainlinePreviewer.NotPreviewed());
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"GUIXU_CLEAR_CHOICES_EVENT_ERR ({choice.Kind}/{option.Id}): {ex.Message}");
+                result[option.Id] = MainlinePreviewer.NotPreviewed();
+            }
+        }
+        return result;
+    }
+
+    private static Dictionary<string, string> BuildPreview(IContentCatalog content, WorldSnapshot world, PendingChoiceEvent choice)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
         if (choice.Kind == "travel_encounter")
         {
             BuildTravelEncounterPreviews(content, world, choice, result);
@@ -51,7 +73,9 @@ public static class RoadEventPreviewer
         {
             EventTemplateDefinition template = RoadEventRules.ForPlayer(original, world.PlayerCharacter, content);
             string? castId = template.HasCast ? choice.FigurePersonId : null;
-            WorldCharacter? cast = !string.IsNullOrEmpty(castId) ? world.PersonById(castId) : null;
+            // Door templates declare no cast; whoever is at the door comes only as the figure.
+            string? whoId = castId ?? (choice.IsDoorChoice ? choice.FigurePersonId : null);
+            WorldCharacter? cast = !string.IsNullOrEmpty(whoId) ? world.PersonById(whoId) : null;
             bool isRoad = choice.Kind.StartsWith("road.", StringComparison.Ordinal);
 
             foreach (EventOptionDefinition uiOpt in choice.Options)
@@ -66,7 +90,7 @@ public static class RoadEventPreviewer
                 }
 
                 EventOptionDefinition opt = template.OptionList.FirstOrDefault(o => o.Id == uiOpt.Id) ?? uiOpt;
-                string preview = BuildTemplateOptionPreview(world, content, template, opt, castId, cast, isRoad);
+                string preview = BuildTemplateOptionPreview(world, content, template, opt, castId, cast, isRoad, choice.Identity);
                 if (!string.IsNullOrEmpty(preview))
                 {
                     result[uiOpt.Id] = preview;
@@ -85,7 +109,7 @@ public static class RoadEventPreviewer
             }
             var lb = new PreviewText.LedgerBuilder();
             lb.Group(PreviewText.L("结果预览", "Outcome Preview"));
-            AppendResolvedOption(lb, world, content, null, opt, figCast, roadRewardScaling: false);
+            AppendResolvedOption(lb, world, content, null, opt, figCast, roadRewardScaling: false, choice.Identity);
             if (lb.HasRows)
             {
                 result[opt.Id] = lb.Build();
@@ -101,7 +125,8 @@ public static class RoadEventPreviewer
         EventOptionDefinition opt,
         string? castId,
         WorldCharacter? cast,
-        bool isRoad)
+        bool isRoad,
+        object? identity)
     {
         var lb = new PreviewText.LedgerBuilder();
         bool showHidden = ModConfig.Current.ShowHiddenDetails;
@@ -110,7 +135,7 @@ public static class RoadEventPreviewer
         {
             EventOptionDefinition resolved = RoadEventRules.ForYou(template, opt, null, world, content, castId);
             lb.Group(PreviewText.L("结果预览", "Outcome Preview"));
-            AppendResolvedOption(lb, world, content, template, resolved, cast, isRoad);
+            AppendResolvedOption(lb, world, content, template, resolved, cast, isRoad, identity);
             return lb.Build();
         }
 
@@ -129,7 +154,7 @@ public static class RoadEventPreviewer
                     ? PreviewText.L("结果预览 (灵识识破)", "Outcome Preview (Spirit Sense)")
                     : PreviewText.L("结果预览", "Outcome Preview");
                 lb.Group(header);
-                AppendResolvedOption(lb, world, content, template, resolved, cast, isRoad);
+                AppendResolvedOption(lb, world, content, template, resolved, cast, isRoad, identity);
                 if (opt.HasOutcomes)
                 {
                     AppendHiddenCostWarning(lb, resolved, world.PlayerCharacter, content);
@@ -179,7 +204,7 @@ public static class RoadEventPreviewer
         if (merged.Count == 1)
         {
             lb.Group(PreviewText.L("结果预览", "Outcome Preview"));
-            AppendResolvedOption(lb, world, content, template, merged[0].Resolved, cast, isRoad);
+            AppendResolvedOption(lb, world, content, template, merged[0].Resolved, cast, isRoad, identity);
             AppendHiddenCostWarning(lb, merged[0].Resolved, world.PlayerCharacter, content);
         }
         else
@@ -188,7 +213,7 @@ public static class RoadEventPreviewer
             {
                 string pct = Math.Round(merged[i].Prob * 100.0).ToString("0", CultureInfo.InvariantCulture);
                 lb.Group(PreviewText.L($"可能局势 {i + 1} ({pct}%)", $"Possible Outcome {i + 1} ({pct}%)"));
-                AppendResolvedOption(lb, world, content, template, merged[i].Resolved, cast, isRoad);
+                AppendResolvedOption(lb, world, content, template, merged[i].Resolved, cast, isRoad, identity);
             }
         }
 
@@ -235,7 +260,8 @@ public static class RoadEventPreviewer
         EventTemplateDefinition? template,
         EventOptionDefinition opt,
         WorldCharacter? cast,
-        bool roadRewardScaling)
+        bool roadRewardScaling,
+        object? identity)
     {
         bool showHidden = ModConfig.Current.ShowHiddenDetails;
 
@@ -244,7 +270,7 @@ public static class RoadEventPreviewer
             int pct = RoadEventRules.ContestChance(opt.Contest.Kind, world, content, cast);
             lb.Group(PreviewText.L($"判定成功 ({pct}%)", $"If Succeeds ({pct}%)"));
             AppendEntries(lb, EffectDescriber.DescribeEffects(
-                world, content, opt.EffectList, cast, template, opt.LootContainer, opt.SettlementOwner, showHidden, roadRewardScaling));
+                world, content, opt.EffectList, cast, template, opt.LootContainer, opt.SettlementOwner, showHidden, roadRewardScaling, identity));
 
             lb.Group(PreviewText.L($"判定失败 ({100 - pct}%)", $"If Fails ({100 - pct}%)"));
             var failEffects = opt.Contest.FailEffects ?? new List<EffectInstruction>();
@@ -261,7 +287,7 @@ public static class RoadEventPreviewer
         }
 
         var entries = EffectDescriber.DescribeEffects(
-            world, content, opt.EffectList, cast, template, opt.LootContainer, opt.SettlementOwner, showHidden, roadRewardScaling);
+            world, content, opt.EffectList, cast, template, opt.LootContainer, opt.SettlementOwner, showHidden, roadRewardScaling, identity);
         if (entries.Count == 0)
         {
             if (!string.IsNullOrEmpty(opt.SettlementOwner))
@@ -348,8 +374,12 @@ public static class RoadEventPreviewer
                     Beasts = content.BeastCatalog
                 };
                 Combatant left = CombatService.ToCombatant(player, content.CultivationModel, ctx);
-                Combatant right = EncounterService.PreviewTravelOpponent(player, encounter, content, world.CurrentDate, world.WorldSeed);
-                bool outmatch = EngagementRules.Advantage(left, right) > 0;
+                // Its exact stage is rolled and may be hidden, so a sure escape is claimed only if every stage allows it.
+                BeastSpecies beast = encounter.FightingSpecies;
+                bool[] outmatches = Enumerable.Range(beast.MinStage, beast.MaxStage - beast.MinStage + 1)
+                    .Select(stage => EngagementRules.Advantage(left, BeastVariants.Scaled(
+                        BeastCombatRules.ToCombatant(beast, stage, content.CultivationModel), BeastVariants.VitalityScaleOf(encounter.Variant))) > 0).ToArray();
+                bool outmatch = outmatches.All(o => o);
                 double baseChance = content.BeastCatalog.EncounterModel.AvoidanceChanceWhenOutmatched
                     * (encounter.Species.Disposition == "灵兽" ? 1.5 : 1.0);
                 int pct = outmatch ? 100 : (int)Math.Round(Math.Min(0.95, baseChance) * 100.0);
@@ -357,7 +387,9 @@ public static class RoadEventPreviewer
                 lb.Group(PreviewText.L("避走概率", "Escape Preview"));
                 lb.Row(outmatch ? TooltipLedger.Tone.Gain : TooltipLedger.Tone.Plain,
                     PreviewText.L("脱身成算", "Escape Chance"),
-                    outmatch ? PreviewText.L("100% (实力碾压)", "100% (Outmatch)") : $"{pct}%");
+                    outmatch ? PreviewText.L("100% (实力碾压)", "100% (Outmatch)")
+                    : outmatches.Any(o => o) ? PreviewText.L($"{pct}%（若妖兽修为较低则 100%）", $"{pct}% (100% if the beast is at a lower stage)")
+                    : $"{pct}%");
                 if (!outmatch)
                 {
                     lb.Row(TooltipLedger.Tone.Loss,

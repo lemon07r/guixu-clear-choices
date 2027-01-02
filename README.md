@@ -1,12 +1,13 @@
 # 奇遇选项效果预览、剧情选择与筑基对比｜明示抉择 / Clear Choices: Event & Quest Outcomes (latest bugbeta)
 
-A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, only the latest `bugbeta` branch is supported) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
+A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal Realm** (*归墟行*, AppID `5264930`, only the latest `bugbeta` branch is supported, now 2.3.0) that surfaces accurate, live mechanical transparency and outcome previews directly inside the game's native hover tooltips (`TooltipLedger` / `ItemTooltip`) and screens.
 
 ---
 
 ## Features (v0.4.0)
 
-- **2.2.3 Mechanics (v0.4.0):** Samsara choices show the base success chance and the experience for success or failure, and mark fatal options (hidden luck stays hidden). Event previews name offered fortunes. Gear tier scaling and breakthrough lifespan text follow the live 2.2.3 data.
+- **2.3.0 Mechanics (v0.5.0):** Debt, loan, ransom and public-enemy choices show what the game will take or give. Move books show study progress and duplicate copies. Choices that involve a roll list only what several trial runs agree on and say that rare results may differ. Choices the mod can't work out say so.
+- **2.2.3 Mechanics (v0.4.0):** Samsara choices show the base success chance and the experience for success or failure, and mark fatal options (hidden luck stays hidden). Event previews name offered fortunes. Gear tier scaling and breakthrough lifespan text follow the game's live data.
 - **V1.1.1 Mechanics (v0.3.7):** Wild vs contracted beast scaling in `BattleFaceoff` (wild-only `wildBeast*ByRealm` HP/damage/defense/resist overrides), `RelationEstablish` / `RelationRelease` tie previews with both parties and direction, raw beast core rate by tier, Beast Garden trough pill auto-feeding rules, Ancestral Residence spirit-pool bonus, and removal of the stale breakthrough-form lifespan claim.
 - **V1.1.0 Mechanics & Shared Skill Tooltips (v0.3.5):** Rebuilt for **V1.1.0**; patches shared `SkillTooltip.Bind` (covering both `MethodPanel` and `PartyPanel` move slots), surfaces High-Realm Demon Beast damage scaling (`BeastDamageByRealm`) and Mountain Siege defender ward buffs (`WardAllyEffects`), updates Clan/Sect ward and Medicine Trial notes, and retires the `learning.p_realm_lotus` correction fixed natively in V1.1.0.
 
@@ -14,9 +15,9 @@ A non-cheating, zero-mutation Harmony code mod for **Guixu Cultivation: Mortal R
 - **Choice Outcome Previews**:
   - **Road Events (`road.*`)**: Exact Spirit Stones, items (with realm-tier scaling & pack-full warnings), vitality loss (`%` & exact HP), mood (after composure reduction), days spent, karma, lifespan, practice progress, permanent/timed effects, Qiyu clues, and relationship ripples (circle size & enmity risk).
   - **Uncertain Situations & Contests**: Respects Spirit Sense (`SeesThrough`). Merges mechanically identical branches with exact normalized `%` odds; shows exact success `%` and both success/failure outcomes for skill/trait contests.
-  - **Beast Encounters (`travel_encounter`)**: Exact escape probability (`100%` if outmatched, otherwise exact capped `%`) and ambush/spoil risks.
-  - **Mainline, Side-Story, Qiyu & Recollection (`MainlineDialoguePanel` / `SwordGrowCards` / `recall:*`)**: Side-effect-isolated, zero-mutation dry-run (`MainlineService.Act` / `RootlessMainlineService.Act` + `WorldSnapshot` diff) that automatically adapts to new chapters and Rootless mode (including `rl.sword.grow` cards).
-  - **Door & Visitor Choices (`InteractionPanel`)**: Previews visitor, debt, loan, vendetta, and seclusion consequences.
+  - **Beast Encounters (`travel_encounter`)**: Exact escape probability (`100%` if you outclass it at any stage it may have, otherwise exact capped `%`) and ambush/spoil risks.
+  - **Mainline, Side-Story, Qiyu & Recollection (`MainlineDialoguePanel` / `SwordGrowCards` / `recall:*`)**: Side-effect-isolated, zero-mutation dry-run (`MainlineService.Act` / `RootlessMainlineService.Act` + `WorldSnapshot` diff) that automatically adapts to new chapters and Rootless mode, run when you first hover a dialogue button. `rl.sword.grow` cards are described directly from the trait on offer, without a dry-run.
+  - **Door & Visitor Choices (`InteractionPanel`)**: Previews debt, loan, ransom, vendetta and public-enemy consequences; other visitor choices say they aren't previewed.
 - **Progression & Breakthrough Transparency**:
   - **Foundation Platforms & 7×4 Guide**: Live mark-allocation projection (`RealmCoreRules.ResolvePlatform`), remaining requirements, tie/threshold rules, live artifact-slot Control Capacity gates, Foundation stat gains computed by the game's own `RealmShareRules` (including the 2-share realm entry added in 0.16.1), and an in-game 7×4 platform comparison modal (`FoundationComparePanel`) with live reachability badges.
   - **Upper Realms & Breakthrough Prep**: Golden Core (class offers, per-stage growth, accurate halved `hunyuan` bonus), Nascent Soul (accurate multi-trait halving), Primordial Spirit (`clan` stroke scaling `0.5 + 0.5 * clan/10` and 7 Insight conditions), and Breakthrough Prep (live `CoreForm`, `Fortune`, `Difficulty`, and `Soul` modifiers, wasted-treasure warnings, and `金丹→元婴` min-2 trap).
@@ -58,6 +59,8 @@ dotnet build bench/ClearChoicesBench.csproj -c Release
 GAME_DIR="$HOME/.local/share/Steam/steamapps/common/GuixuMortalRealm"
 "$GAME_DIR/dotnet/dotnet" --roll-forward Major bench/bin/Release/net8.0/ClearChoicesBench.dll
 "$GAME_DIR/dotnet/dotnet" --roll-forward Major bench/bin/Release/net8.0/ClearChoicesBench.dll --verify-loader
+"$GAME_DIR/dotnet/dotnet" --roll-forward Major bench/bin/Release/net8.0/ClearChoicesBench.dll --purity
+"$GAME_DIR/dotnet/dotnet" --roll-forward Major bench/bin/Release/net8.0/ClearChoicesBench.dll --variance
 "$GAME_DIR/dotnet/dotnet" --roll-forward Major bench/bin/Release/net8.0/ClearChoicesBench.dll --dump-progression
 ```
 

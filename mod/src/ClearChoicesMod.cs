@@ -26,6 +26,8 @@ public static class ClearChoicesMod
         ModConfig.Load(context.Folder);
         var harmony = new Harmony(context.ModId);
         GuixuModShared.OldGameNotice.Install(harmony, context.Folder);
+        QuietScope.Apply(harmony);
+        Luck.Apply(harmony);
         ChoiceTooltipPatches.Apply(harmony);
         ProgressionPatches.Apply(harmony);
         SamsaraPreview.Apply(harmony);

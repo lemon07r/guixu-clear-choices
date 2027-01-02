@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Godot;
 using HarmonyLib;
+using Xgame.Application.Contracts;
 using Xgame.Application.World;
 using Xgame.Domain.Content;
 using Xgame.Domain.World;
@@ -147,7 +148,7 @@ internal static class ChoiceTooltipPatches
             if (world == null) return;
 
             var byId = prompt.Options.ToDictionary(o => o.Id, StringComparer.Ordinal);
-            TaskGuidanceView beforeTasks = TaskGuidanceService.Query(world, context.Content);
+            var guidance = new Dictionary<int, TaskGuidanceView>();
             foreach (Button btn in choices.GetChildren().OfType<Button>())
             {
                 if (!GodotObject.IsInstanceValid(btn)) continue;
@@ -156,16 +157,23 @@ internal static class ChoiceTooltipPatches
                 string optId = name.Substring("StoryChoice_".Length);
                 if (!byId.TryGetValue(optId, out MainlineOption? opt)) continue;
 
-                string preview = MainlinePreviewer.BuildPreview(world, context.Content, prompt, opt, beforeTasks);
-                if (string.IsNullOrEmpty(preview)) continue;
+                if (!opt.Enabled || btn.HasMeta("clear_choices_applied")) continue;
 
-                if (btn.HasMeta("clear_choices_applied")) continue;
-                btn.TooltipText = PatchUtil.MergeTooltip(btn.TooltipText, preview);
+                // Trying out a choice takes a moment, so it waits for the first hover. The game's tooltip picks up the new text.
+                string hint = btn.TooltipText;
+                btn.TooltipText = PatchUtil.MergeTooltip(hint, PreviewText.L("结果预览", "Outcome Preview"));
                 btn.SetMeta("clear_choices_applied", true);
                 string title = !string.IsNullOrEmpty(btn.Text)
                     ? btn.Text
                     : (PatchUtil.FindChildLabelText(btn) ?? PreviewText.T(opt.Label));
                 btn.SetMeta("tooltip_title", title);
+                string? shown = null;
+                btn.MouseEntered += () =>
+                {
+                    bool current = ModConfig.Current.Enabled && ModConfig.Current.ShowMainlineDialogues
+                        && ReferenceEquals(MainlinePromptRef(__instance), prompt) && ReferenceEquals(context.GetActiveWorld(), world);
+                    btn.TooltipText = current ? PatchUtil.MergeTooltip(hint, shown ??= OnePreview(world, context.Content, prompt, opt, guidance)) : hint;
+                };
             }
         }
         catch (Exception ex)
@@ -242,7 +250,7 @@ internal static class ChoiceTooltipPatches
             {
                 PanelContainer card = cards[i];
                 MainlineOption opt = enabledOpts[i];
-                string preview = MainlinePreviewer.BuildPreview(world, ctx.Content, prompt, opt);
+                string preview = OnePreview(world, ctx.Content, prompt, opt, null);
                 if (!string.IsNullOrEmpty(preview))
                 {
                     PatchUtil.SetTooltip(card, PreviewText.T(opt.Label), preview, append: true);
@@ -252,6 +260,27 @@ internal static class ChoiceTooltipPatches
         catch (Exception ex)
         {
             Console.WriteLine("GUIXU_CLEAR_CHOICES_SWORD_GROW_ERR: " + ex.Message);
+        }
+    }
+
+    // Every option of one dialogue, as hovering them in turn builds them.
+    internal static Dictionary<string, string> MainlineTips(WorldSnapshot world, IContentCatalog content, MainlinePrompt prompt)
+    {
+        var guidance = new Dictionary<int, TaskGuidanceView>();
+        return prompt.Options.ToDictionary(o => o.Id, o => OnePreview(world, content, prompt, o, guidance), StringComparer.Ordinal);
+    }
+
+    // One option that can't be previewed must not cost the others their tooltips.
+    private static string OnePreview(WorldSnapshot world, IContentCatalog content, MainlinePrompt prompt, MainlineOption opt, Dictionary<int, TaskGuidanceView>? guidance)
+    {
+        try
+        {
+            return MainlinePreviewer.BuildPreview(world, content, prompt, opt, guidance);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"GUIXU_CLEAR_CHOICES_MAINLINE_ERR ({prompt.Id}/{opt.Id}): {ex.Message}");
+            return opt.Enabled ? MainlinePreviewer.NotPreviewed() : string.Empty;
         }
     }
 

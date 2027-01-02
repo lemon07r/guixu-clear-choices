@@ -100,6 +100,7 @@ public static class PreviewText
             _maxRows = maxRows;
         }
 
+        public int Count => _lines.Count + _tails.Count;
         public bool HasRows => _lines.Count > 0 || _tails.Count > 0;
 
         public void Group(string title)
@@ -140,7 +141,7 @@ public static class PreviewText
             }
         }
 
-        public string Build(string existingLead = "")
+        public string Build(string existingLead = "", bool wrap = true)
         {
             var sb = new StringBuilder();
             string lead = (existingLead ?? string.Empty).Trim();
@@ -158,7 +159,7 @@ public static class PreviewText
                 if (sb.Length > 0) sb.Append('\n');
                 sb.Append(tail);
             }
-            return sb.ToString();
+            return wrap ? LedgerFit.Wrap(sb.ToString()) : sb.ToString();
         }
     }
 }

@@ -56,7 +56,7 @@ internal static class PatchUtil
         {
             return lead;
         }
-        return lead + "\n" + tail;
+        return LedgerFit.Wrap(lead + "\n" + tail);
     }
 
     public static void SetTooltip(Control control, string title, string body, bool append = true)

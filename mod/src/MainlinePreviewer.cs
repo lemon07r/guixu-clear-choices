@@ -23,7 +23,7 @@ public static class MainlinePreviewer
         IContentCatalog content,
         MainlinePrompt prompt,
         MainlineOption option,
-        TaskGuidanceView? beforeTasks = null)
+        Dictionary<int, TaskGuidanceView>? guidance = null)
     {
         if (world == null)
         {
@@ -43,6 +43,7 @@ public static class MainlinePreviewer
             return lb.Build();
         }
 
+        using var quiet = new QuietScope();
         if (prompt.Id.StartsWith("recall:", StringComparison.Ordinal))
         {
             return BuildRecollectionPreview(world, content, prompt.Id.Substring("recall:".Length), option.Id);
@@ -63,6 +64,20 @@ public static class MainlinePreviewer
             return previews.TryGetValue(option.Id, out string? roadPreview) ? roadPreview : string.Empty;
         }
 
+        // The menu itself is rolled, so another seed offers other cards; the one on offer already says what it adds.
+        if (prompt.Id == RootlessMainlineService.SceneSwordGrow && option.SwordSpecial is { } special)
+        {
+            var lb = new PreviewText.LedgerBuilder();
+            lb.Group(PreviewText.L("结果预览", "Outcome Preview"));
+            lb.Row(TooltipLedger.Tone.Gain, PreviewText.L($"秃剑添上 · {PreviewText.T(special.Name)}", $"Sword gains · {PreviewText.T(special.Name)}"), PreviewText.T(special.Text));
+            return lb.Build();
+        }
+
+        if (!QuietScope.Hooked)
+        {
+            return NotPreviewed();
+        }
+
         // Item-pick choices open a sub-picker instead of settling immediately
         MainlineItemPick? pick = MainlineService.ItemPick(world, content, prompt.Id, option.Id);
         if (pick != null)
@@ -74,53 +89,37 @@ public static class MainlinePreviewer
             return lb.Build();
         }
 
-        // Guarded zero-mutation dry-run of MainlineService.Act / RootlessMainlineService.Act
-        var prevFacade = MainlineService.FacadeObserved;
-        var prevMissingScene = MainlineService.MissingSceneObserved;
-        var prevQiyuFault = MainlineService.QiyuHookFaulted;
-        var prevMissingText = MainlineService.MissingTextObserved;
-        try
+        // Zero-mutation dry-run of MainlineService.Act / RootlessMainlineService.Act
+        guidance ??= new();
+        string? preview = Luck.Agreed(world, w =>
         {
-            MainlineService.FacadeObserved = null;
-            MainlineService.MissingSceneObserved = null;
-            MainlineService.QiyuHookFaulted = null;
-            MainlineService.MissingTextObserved = null;
-
-            MainlineActionResult? actResult = DryRunAct(world, content, prompt.Id, option.Id);
-            if (actResult == null)
+            // The same for every option under one seed, and no part of what this choice rolls.
+            if (!guidance.TryGetValue(w.WorldSeed, out TaskGuidanceView? beforeTasks))
             {
-                return string.Empty;
+                guidance[w.WorldSeed] = beforeTasks = Luck.Count(() => TaskGuidanceService.Query(w, content), out _)!;
             }
+            MainlineActionResult? result = DryRunAct(w, content, prompt.Id, option.Id);
+            return result == null || (!result.Ok && string.IsNullOrWhiteSpace(result.Line)) ? null
+                : new Luck.Outcome(result.Ok, FormatDiff(w, content, result, beforeTasks));
+        });
 
-            if (!actResult.Ok && IsUnknownPromptResult(world, content, prompt.Id, actResult.Line))
-            {
-                return string.Empty;
-            }
-
-            beforeTasks ??= TaskGuidanceService.Query(world, content);
-            return FormatDiff(world, content, actResult, beforeTasks);
-        }
-        finally
-        {
-            MainlineService.FacadeObserved = prevFacade;
-            MainlineService.MissingSceneObserved = prevMissingScene;
-            MainlineService.QiyuHookFaulted = prevQiyuFault;
-            MainlineService.MissingTextObserved = prevMissingText;
-        }
+        return preview ?? NotPreviewed();
     }
 
-    private static bool IsUnknownPromptResult(WorldSnapshot world, IContentCatalog content, string promptId, string line)
+    public static string NotPreviewed()
     {
-        bool useRootless = RootlessMainlineService.Enabled(world, content)
-            && !MainlineService.IsSharedScene(promptId);
-        MainlinePrompt? found = useRootless
-            ? RootlessMainlineService.FindPrompt(world, content, promptId)
-            : MainlineService.FindPrompt(world, content, promptId);
-        if (found == null)
-        {
-            return true;
-        }
-        return string.IsNullOrWhiteSpace(line);
+        var lb = new PreviewText.LedgerBuilder();
+        lb.Group(PreviewText.L("结果预览", "Outcome Preview"));
+        EffectDescriber.PreviewEntry row = SettlementPreviewer.NotPreviewed();
+        lb.Row(row.Tone, row.Label, row.Value);
+        return lb.Build();
+    }
+
+    // The unfiltered result for one world, including anything that was rolled. For the bench only; never show it.
+    public static Luck.Outcome? Raw(WorldSnapshot world, IContentCatalog content, string promptId, string optionId)
+    {
+        MainlineActionResult? result = DryRunAct(world, content, promptId, optionId);
+        return result == null ? null : new Luck.Outcome(result.Ok, FormatDiff(world, content, result));
     }
 
     private static string BuildRecollectionPreview(
@@ -215,21 +214,9 @@ public static class MainlinePreviewer
         }
 
         // Generic fallback for any other recollection beat
-        var prevSink = CashLedger.Sink;
-        try
-        {
-            CashLedger.Sink = null;
-            var (afterWorld, _) = RecollectionService.Choose(world, content, beatId, optionId);
-            return FormatDiff(world, content, new MainlineActionResult(afterWorld, true, ""));
-        }
-        catch
-        {
-            return string.Empty;
-        }
-        finally
-        {
-            CashLedger.Sink = prevSink;
-        }
+        if (!QuietScope.Hooked) return NotPreviewed();
+        return Luck.Agreed(world, w =>
+            new Luck.Outcome(true, FormatDiff(w, content, new MainlineActionResult(RecollectionService.Choose(w, content, beatId, optionId).World, true, "")))) ?? NotPreviewed();
     }
 
     private static MainlineActionResult? DryRunAct(
@@ -238,22 +225,8 @@ public static class MainlinePreviewer
         string promptId,
         string optionId)
     {
-        var prevSink = CashLedger.Sink;
-        var prevBalanceSink = BalanceProbe.Sink;
-        var prevFacade = MainlineService.FacadeObserved;
-        var prevMissingScene = MainlineService.MissingSceneObserved;
-        var prevQiyuFault = MainlineService.QiyuHookFaulted;
-        var prevMissingText = MainlineService.MissingTextObserved;
-
         try
         {
-            CashLedger.Sink = null;
-            BalanceProbe.Sink = null;
-            MainlineService.FacadeObserved = null;
-            MainlineService.MissingSceneObserved = null;
-            MainlineService.QiyuHookFaulted = null;
-            MainlineService.MissingTextObserved = null;
-
             bool useRootless = RootlessMainlineService.Enabled(world, content)
                 && !MainlineService.IsSharedScene(promptId);
 
@@ -266,17 +239,9 @@ public static class MainlinePreviewer
             Console.WriteLine($"GUIXU_CLEAR_CHOICES_DRYRUN_SKIPPED ({promptId}/{optionId}): {ex.Message}");
             return null;
         }
-        finally
-        {
-            CashLedger.Sink = prevSink;
-            BalanceProbe.Sink = prevBalanceSink;
-            MainlineService.FacadeObserved = prevFacade;
-            MainlineService.MissingSceneObserved = prevMissingScene;
-            MainlineService.QiyuHookFaulted = prevQiyuFault;
-            MainlineService.MissingTextObserved = prevMissingText;
-        }
     }
 
+    // Unwrapped, so that Luck can compare whole rows.
     public static string FormatDiff(
         WorldSnapshot before,
         IContentCatalog content,
@@ -293,7 +258,7 @@ public static class MainlinePreviewer
                 ? PreviewText.L("条件未满足", "Condition not met")
                 : PreviewText.T(result.Line);
             lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("无法执行", "Blocked"), reason);
-            return lb.Build();
+            return lb.Build(wrap: false);
         }
 
         WorldSnapshot after = result.World;
@@ -513,7 +478,7 @@ public static class MainlinePreviewer
             DescribeHiddenDiff(before, after, content, lb);
         }
 
-        if (lb.HasRows == false || OnlyHeader(lb))
+        if (lb.Count <= 1)
         {
             bool storyMutated = !Equals(before.MainlineState, after.MainlineState)
                 || after.ChainedEventList.Count != before.ChainedEventList.Count;
@@ -528,7 +493,7 @@ public static class MainlinePreviewer
             }
         }
 
-        return lb.Build();
+        return lb.Build(wrap: false);
     }
 
     private static string? FindPromptTitle(WorldSnapshot world, IContentCatalog content, string promptId)
@@ -669,12 +634,6 @@ public static class MainlinePreviewer
             lb.Row(TooltipLedger.Tone.Plain,
                 PreviewText.L("声望记录", "Reputation"), PreviewText.Signed(repAfter - repBefore));
         }
-    }
-
-    private static bool OnlyHeader(PreviewText.LedgerBuilder lb)
-    {
-        string built = lb.Build();
-        return !built.Contains('\n', StringComparison.Ordinal);
     }
 
     private static Dictionary<string, int> ComputeItemDeltas(IReadOnlyList<ItemStack> before, IReadOnlyList<ItemStack> after)

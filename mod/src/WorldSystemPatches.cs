@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Reflection;
 using Godot;
 using HarmonyLib;
@@ -92,6 +93,10 @@ internal static class WorldSystemPatches
 
         PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(ItemTooltip), "DetailsOf"),
             typeof(WorldSystemPatches), postfix: nameof(AfterShopItemDetails));
+        PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(TradeWindow), "EnsureBuilt"),
+            typeof(WorldSystemPatches), postfix: nameof(AfterTradeBuilt));
+        PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(ItemTooltip), nameof(ItemTooltip.PresentItem)),
+            typeof(WorldSystemPatches), prefix: nameof(BeforePresentItem), postfix: nameof(AfterPresentItem));
     }
 
     private static void AfterBuildForge(BuildingRoomScene __instance, WorldSnapshot world)
@@ -342,18 +347,32 @@ internal static class WorldSystemPatches
         catch { }
     }
 
-    private static void AfterShopItemDetails(ScreenContext context, WorldSnapshot world, ItemDefinition definition, ItemStack stack, bool shopGood, ref string __result)
+    private static readonly ConditionalWeakTable<ItemTooltip, TradeWindow> TradeTooltips = new();
+    private static readonly AccessTools.FieldRef<TradeWindow, ItemTooltip?>? TradeTooltipRef = PatchUtil.SafeFieldRef<TradeWindow, ItemTooltip?>("_tooltip");
+    private static readonly AccessTools.FieldRef<TradeWindow, LocationSlotDefinition?>? TradeSlotRef = PatchUtil.SafeFieldRef<TradeWindow, LocationSlotDefinition?>("_slot");
+    private static readonly AccessTools.FieldRef<TradeWindow, string?>? TradePersonRef = PatchUtil.SafeFieldRef<TradeWindow, string?>("_personId");
+    private static readonly AccessTools.FieldRef<TradeWindow, bool>? TradeSummaryRef = PatchUtil.SafeFieldRef<TradeWindow, bool>("_localSummary");
+    private static LocationSlotDefinition? _townShop;
+
+    internal static void AfterTradeBuilt(TradeWindow __instance)
     {
-        if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowCraftAndTradeDetails || !shopGood) return;
+        if (TradeTooltipRef?.Invoke(__instance) is { } tooltip) TradeTooltips.AddOrUpdate(tooltip, __instance);
+    }
+
+    // Auction lots, barter and barge goods are "shop goods" too, but only a trade window open at a shop sells at town prices.
+    internal static void BeforePresentItem(ItemTooltip __instance) => _townShop =
+        TradeTooltips.TryGetValue(__instance, out TradeWindow? window) && TradePersonRef?.Invoke(window) == null && TradeSummaryRef?.Invoke(window) != true
+            ? TradeSlotRef?.Invoke(window) : null;
+
+    internal static void AfterPresentItem() => _townShop = null;
+
+    internal static void AfterShopItemDetails(ScreenContext context, WorldSnapshot world, ItemDefinition definition, bool shopGood, ref string __result)
+    {
+        if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowCraftAndTradeDetails || !shopGood || _townShop is not { } shop) return;
         try
         {
-            LocationSlotDefinition? activeSlot = null;
-            if (world.ShopStocks != null && !string.IsNullOrEmpty(world.PlayerCharacter?.LocationId))
-            {
-                var interior = context.Content.LocationInteriors.FirstOrDefault(i => i.LocationId == world.PlayerCharacter.LocationId);
-                activeSlot = interior?.Slots.FirstOrDefault(s => s.ActionList != null && s.ActionList.Contains("trade.buy") && MarketRules.ShelfEntry(world.ShopStocks, s, definition.Id) != null);
-            }
-            string tip = WorldSystemPreviewer.BuildShopPriceTooltip(context.Content, world.PlayerCharacter, activeSlot, definition, world.ShopStocks, world);
+            if (world.ShopStocks == null || MarketRules.ShelfEntry(world.ShopStocks, shop, definition.Id) == null) return;
+            string tip = WorldSystemPreviewer.BuildShopPriceTooltip(context.Content, world.PlayerCharacter, shop, definition, world.ShopStocks, world);
             if (!string.IsNullOrEmpty(tip))
             {
                 __result = PatchUtil.MergeTooltip(__result, tip);

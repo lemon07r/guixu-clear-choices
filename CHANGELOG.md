@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.5.0 (game 2.3.0, `bugbeta` branch)
+
+- **Upcoming rolls stay hidden**: story previews could show the exact result of a roll before you chose, such as what is inside a pouch on sale. The mod now tries such a choice only under several made-up rolls, never the real one, lists the lines they all share, and notes that chance is involved. This is a sample, so a rare result can still differ from what is listed.
+- **Beast encounters**: a 100% escape is claimed only if it holds for every stage the beast may have, so it no longer hints at a hidden stage.
+- **Visitors at the door**: paying a debt shows your stones before and after, and refusing warns that a creditor of at least your realm may attack. Loan repayments show the thank-you gift and what happens if the visitor can't pay. Public-enemy squads show the price, how long a pause can last, and what counts as beating a squad. A ransom no longer says you pay: you receive it.
+- **Faster dialogues**: an ordinary dialogue choice is worked out when you first hover its button, not while the dialogue opens.
+- **No more guesses**: a choice the mod can't work out now says "Not previewed". Options you can't pick show only the game's own reason.
+- **Long rows**: a long value, such as a quest's name with its goal, no longer pushes the labels out of the tooltip. It continues on the next line.
+- **Move books**: shows study progress as a percentage, including progress carried over from older saves, and warns when a book on sale duplicates an unread copy you own. Events that teach a set list the moves you would learn.
+- **Shop tooltip**: town price rules appear only on a town shop's own goods, no longer on barge, auction and barter goods.
+- **Cleaner method books**: the trade-off line no longer repeats what the game now shows.
+- One choice that can't be previewed no longer removes the tooltips of the others, and previews no longer interrupt the game's own event reporting.
+- Tooling: a report that replays every tested story option under 80 other rolls, a check that rows fit the tooltip, paired runs with and without previews, a check against older game builds, and tests for errors, cancellation and re-entry.
+
 ## v0.4.1 (game 2.2.4, `bugbeta` branch)
 
 - **Older game versions**: the mod stopped loading partway on versions without Samsara. It now loads there, without the Samsara preview. Checked against 1.1.2 game code; only the latest `bugbeta` branch is supported.

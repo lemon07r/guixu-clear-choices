@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Xgame.Application.Beasts;
 using Xgame.Application.Contracts;
 using Xgame.Application.Cultivation;
@@ -31,7 +32,8 @@ public static class EffectDescriber
         LootContainerDefinition? lootContainer,
         string? settlementOwner,
         bool showHidden,
-        bool roadRewardScaling)
+        bool roadRewardScaling,
+        object? identity = null)
     {
         var entries = new List<PreviewEntry>();
         WorldCharacter player = world.PlayerCharacter;
@@ -282,7 +284,15 @@ public static class EffectDescriber
                 {
                     MethodBookDefinition? book = content.MethodBooks.Find(eff.BookId);
                     string title = book != null ? PreviewText.T(book.Title) : eff.BookId;
-                    entries.Add(new PreviewEntry(TooltipLedger.Tone.Gain, PreviewText.L("习得功法", "Learn Method"), title));
+                    try
+                    {
+                        entries.Add(LearnedMoves(content, player, book!, title));
+                    }
+                    catch (Exception)
+                    {
+                        // No such book, or a game from before books split into moves.
+                        entries.Add(new PreviewEntry(TooltipLedger.Tone.Gain, PreviewText.L("习得功法", "Learn Method"), title));
+                    }
                     break;
                 }
                 case EffectType.GrantFortune:
@@ -404,11 +414,39 @@ public static class EffectDescriber
                 $"{bodyName} + {PreviewText.L("随机掉落", "random loot")}"));
         }
 
-        DescribeSettlementOwner(settlementOwner, cast, entries);
+        DescribeSettlementOwner(settlementOwner, world, content, cast, template, identity, entries);
         return entries;
     }
 
-    private static void DescribeSettlementOwner(string? owner, WorldCharacter? cast, List<PreviewEntry> entries)
+    // Teaches every move of the set the player's realm allows. These members are new in 2.3.0, so an older game must
+    // only fail here and not in DescribeEffects.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static PreviewEntry LearnedMoves(IContentCatalog content, WorldCharacter player, MethodBookDefinition book, string title)
+    {
+        if (!MoveSets.CanBePracticedBy(content.MethodBooks, book, SwordRootRules.BookRootsOf(player)))
+        {
+            return new PreviewEntry(TooltipLedger.Tone.Muted, PreviewText.L("习得功法", "Learn Method"),
+                PreviewText.L($"{title}（灵根不合，学不成）", $"{title} (your spirit roots don't fit)"));
+        }
+        string[] moves = content.MethodBooks
+            .MovesThrough(book, Math.Max(1, content.CultivationModel.RealmRankOf(player.Realm)))
+            .Where(id => !ArtLearning.CanUse(player, id))
+            .Select(id => PreviewText.T(content.MethodBooks.FindMove(id)?.DisplayName ?? id)).ToArray();
+        return moves.Length > 0
+            ? new PreviewEntry(TooltipLedger.Tone.Gain, PreviewText.L("习得招式", "Learn Moves"),
+                $"{title}: {string.Join(PreviewText.L("、", ", "), moves)}")
+            : new PreviewEntry(TooltipLedger.Tone.Muted, PreviewText.L("习得功法", "Learn Method"),
+                PreviewText.L($"{title}（眼下能学的都会了）", $"{title} (nothing new to learn now)"));
+    }
+
+    private static void DescribeSettlementOwner(
+        string? owner,
+        WorldSnapshot world,
+        IContentCatalog content,
+        WorldCharacter? cast,
+        EventTemplateDefinition? template,
+        object? identity,
+        List<PreviewEntry> entries)
     {
         if (string.IsNullOrEmpty(owner))
         {
@@ -426,44 +464,9 @@ public static class EffectDescriber
                     PreviewText.L("出手缉拿", "Assault Target"),
                     cast?.IsAlive == true ? npc : PreviewText.L("目标已离去", "Target gone")));
                 break;
-            case "debt.pay_in_full":
-                entries.Add(new PreviewEntry(TooltipLedger.Tone.Plain, PreviewText.L("清偿债务", "Repay Debt"), PreviewText.L("结清欠款", "Settled in full")));
-                break;
-            case "debt.refuse":
-                entries.Add(new PreviewEntry(TooltipLedger.Tone.Loss, PreviewText.L("赖账", "Refuse Debt"), PreviewText.L("好感大降 / 可能翻脸", "Severe relationship penalty")));
-                break;
-            case "debt.strike":
-                entries.Add(new PreviewEntry(TooltipLedger.Tone.Loss, PreviewText.L("翻脸动手", "Attack Creditor"), npc));
-                break;
-            case "ransom.take":
-                entries.Add(new PreviewEntry(TooltipLedger.Tone.Loss, PreviewText.L("赎回人质", "Pay Ransom"), PreviewText.L("交付灵石赎人", "Pay stones to free hostage")));
-                break;
-            case "vendetta.stand_and_fight":
-            case "vendetta.fighting_retreat":
-            case "vendetta.rally_companions":
-            case "vendetta.sue_for_peace":
-                entries.Add(new PreviewEntry(TooltipLedger.Tone.Loss, PreviewText.L("寻仇交锋", "Vendetta"), PreviewText.L("进入寻仇结算/战斗", "Resolves vendetta encounter")));
-                break;
             default:
-            {
-                string family = owner.Split('.')[0];
-                (TooltipLedger.Tone tone, string label, string desc) = family switch
-                {
-                    "garrison_raid" => (TooltipLedger.Tone.Loss, PreviewText.L("驻守遇袭", "Garrison Raid"), PreviewText.L("触发驻守交锋或退让结算", "Resolves garrison raid")),
-                    "escort_ambush" => (TooltipLedger.Tone.Loss, PreviewText.L("护送遇伏", "Escort Ambush"), PreviewText.L("触发护送劫道结算", "Resolves escort ambush")),
-                    "loan" or "itemloan" => (TooltipLedger.Tone.Plain, PreviewText.L("借贷往来", "Loan"), PreviewText.L("结算灵石或物品借贷", "Resolves loan/item request")),
-                    "visit" or "seclusion_guest" or "dengxu_call" => (TooltipLedger.Tone.Plain, PreviewText.L("登门拜访", "Visitor"), PreviewText.L("触发来访互动与关系结算", "Resolves visitor interaction")),
-                    "confess" or "tryst" => (TooltipLedger.Tone.Plain, PreviewText.L("情缘互动", "Romance"), PreviewText.L("影响双方情缘关系", "Affects romantic bond")),
-                    "befriend" or "recruit" or "fawn" or "farewell" or "kin" => (TooltipLedger.Tone.Plain, PreviewText.L("社交结算", "Social"), PreviewText.L("影响好感、同门或家族关系", "Affects affinity or social ties")),
-                    "entrust" or "rescue" or "caught" or "showdown" or "grievance" => (TooltipLedger.Tone.Plain, PreviewText.L("事件结算", "Outcome"), PreviewText.L("触发专属剧情与关系结算", "Resolves custom encounter")),
-                    _ => (TooltipLedger.Tone.Plain, string.Empty, string.Empty)
-                };
-                if (!string.IsNullOrEmpty(label))
-                {
-                    entries.Add(new PreviewEntry(tone, label, desc));
-                }
+                entries.AddRange(SettlementPreviewer.Describe(owner, world, content, cast, template?.Kind, identity));
                 break;
-            }
         }
     }
 
