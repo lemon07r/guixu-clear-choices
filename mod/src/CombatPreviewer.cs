@@ -299,14 +299,6 @@ public static class CombatPreviewer
                 $"· Summon: default cap of {DefaultSummonCap} active summons per team."));
         }
 
-        // Elemental / reaction / family rules
-        if (method.RequiredRoots != null && method.RequiredRoots.Count > 0)
-        {
-            lines.Add(PreviewText.L(
-                "· 五行联动：战中存在 9 种五行反应（金火/水火/木火/金木等），集齐五行连锁会触发重置爆发。",
-                "· Elemental Reactions: 9 elemental reactions exist in combat; 5-element chains trigger a full cycle reset."));
-        }
-
         return string.Join("\n", lines);
     }
 }

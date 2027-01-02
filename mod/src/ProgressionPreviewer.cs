@@ -392,8 +392,8 @@ public static class ProgressionPreviewer
         }
 
         lb.Tail(PreviewText.L(
-            "规则：已修正原版未减半提示；结婴立即生效50%，元婴十变逐变增至100%。",
-            "Rule: Multi-trait values shown above are accurately halved; 50% active at Nascent Soul, scaling to 100% at stage 10."));
+            "规则：结婴立即生效50%，元婴十变逐变增至100%。",
+            "Rule: 50% active at Nascent Soul, scaling to 100% at stage 10."));
         return lb.Build();
     }
 
@@ -404,36 +404,8 @@ public static class ProgressionPreviewer
         WorldCharacter? player,
         WorldSnapshot? world)
     {
+        // The game explains each card in full; only the conditions for insights that aren't on offer are missing.
         var lb = new PreviewText.LedgerBuilder(22);
-        string? insightId = RealmCoreRules.InsightOf(card.Value);
-
-        lb.Group(PreviewText.L("化神十重权衡", "Spirit Severing Allocation"));
-        if (card.Value == "clan")
-        {
-            int afterClan = view.Strokes.Count(s => s == "clan") + 1;
-            double growthPct = (0.5 + 0.5 * Math.Clamp(afterClan / 10.0, 0.0, 1.0)) * 100.0;
-            lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("散给族人", "Clan Shelter"),
-                PreviewText.L($"荫庇强度 {growthPct:0.#}%（每笔 +5%，非随小境界增长）", $"Shelter power {growthPct:0.#}% (+5%/pick; does NOT auto-scale by stage)"));
-            lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("覆盖范围", "Scope"),
-                PreviewText.L("荫庇同郡族人及同门；绵延仅限同族（同名取最高，不叠加）",
-                    "Shelter covers clan and sectmates in the same county; Lineage is clan-only (highest wins, no stacking)."));
-        }
-        else if (card.Value == "heir")
-        {
-            int afterHeir = view.Strokes.Count(s => s == "heir") + 1;
-            lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("留给后人", "Heir Legacy"),
-                PreviewText.L($"选后累计 {afterHeir} 笔（2/4/6 笔各解锁一档）", $"{afterHeir} picks after choice (breakpoints at 2 / 4 / 6)"));
-            lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("2 / 4 / 6 笔", "Tiers 2 / 4 / 6"),
-                PreviewText.L("2：死亡或飞升时继承人获1条气运 · 4：子女更易有灵根且先天气运+1条 · 6：继承人修炼+20%，免死1次",
-                    "2: heir gains one fortune on death or ascension · 4: children are more likely to have roots and gain one innate fortune · 6: heir gets +20% cultivation and one death save"));
-        }
-        else if (insightId != null)
-        {
-            lb.Row(TooltipLedger.Tone.Gain,
-                PreviewText.T(RealmCoreRules.InsightName(insightId)),
-                InsightEffectText(insightId));
-        }
-
         if (ModConfig.Current.ShowHiddenDetails && content != null && world != null && player != null)
         {
             lb.Group(PreviewText.L("七大悟道解锁条件", "7 Spirit Insights"));
@@ -450,9 +422,6 @@ public static class ProgressionPreviewer
             }
         }
 
-        lb.Tail(PreviewText.L(
-            "注意：原版提示称「化神十重逐重长满」有误，实际元神荫庇仅由「散给族人」笔数决定（50%+5%×笔数）。",
-            "Note: Vanilla text says Spirit Shelter grows per stage, but actual SoulGrowth scales strictly by 'Clan' picks (50% + 5% × picks)."));
         return lb.Build();
     }
 
@@ -486,9 +455,6 @@ public static class ProgressionPreviewer
             }
         }
 
-        lb.Tail(PreviewText.L(
-            "规则：元神荫庇初始50%，化神期每选1次「散给族人」+5%（10次满100%），不随化神小境界自动增长。",
-            "Rule: Spirit Shelter starts at 50% and gains +5% per 'Clan' pick in Spirit Severing (100% at 10), not per sub-stage."));
         return lb.Build();
     }
 
@@ -519,16 +485,10 @@ public static class ProgressionPreviewer
             if (dan != null && dan.Halved)
             {
                 double pct = plan.Tier.CoreClassPct * 0.5;
-                lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("混元修正", "Hunyuan Fix"),
+                lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("混元减半", "Primordial Core"),
                     PreviewText.L($"混元金丹本系招伤实际减半：当前「{PreviewText.T(plan.Tier.Name)}」为 +{pct:0.#}%",
-                        $"Hunyuan class damage is halved: '{PreviewText.T(plan.Tier.Name)}' gives +{pct:0.#}%"));
+                        $"Class damage is halved: '{PreviewText.T(plan.Tier.Name)}' gives +{pct:0.#}%"));
             }
-        }
-        else if (reachedId == "化神")
-        {
-            lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("元神成长修正", "Soul Growth Fix"),
-                PreviewText.L("实际为化神期每次「散给族人」+5%（50%→100%），非逐重自动涨满",
-                    "Actual growth is +5% per 'Clan' pick (50%→100%), not automatic per sub-stage"));
         }
 
         // Treasure breakpoint check
@@ -629,22 +589,10 @@ public static class ProgressionPreviewer
         return parts.Count > 0 ? string.Join(" ", parts) : PreviewText.L("已达", "Met");
     }
 
-    private static string InsightEffectText(string id) => id switch
-    {
-        "death" => PreviewText.L("气血归零时不倒下，3息内不会被击倒，每场1次", "Survive 0 HP for 3s once per battle"),
-        "kin" => PreviewText.L("同队每有1名道侣、子女或徒弟，伤害+10%", "+10% damage per spouse/child/disciple in party"),
-        "karma" => PreviewText.L("受到攻击时，攻击者受到30%反击", "Reflect 30% damage to attackers"),
-        "wither" => PreviewText.L("寿元越少修炼越快，寿元剩10%时+100%", "Faster cultivation as lifespan drops (up to +100% at 10%)"),
-        "craft" => PreviewText.L("技艺达最高品时，亲手制作的物品品质+1档", "+1 quality tier when crafting at max art tier"),
-        "bond" => PreviewText.L("结契满100年的灵兽，伤害+30%", "+30% damage for beasts bonded ≥100 years"),
-        "foes" => PreviewText.L("敌方超过1人时，每多1人伤害+10%", "+10% damage per enemy beyond the first"),
-        _ => id
-    };
-
     private static string InsightConditionText(string id) => id switch
     {
         "death" => PreviewText.L("≥3名至亲故去", "≥3 close kin deceased"),
-        "kin" => PreviewText.L("在世至亲关系网 ≥10人", "≥10 living close circle"),
+        "kin" => PreviewText.L("道侣、子女、徒弟等至亲 ≥10 人（故去者也算）", "≥10 spouses, children, disciples and other close ties (the dead count too)"),
         "karma" => PreviewText.L("既曾报恩又曾复仇", "Both repaid grave favor & took revenge"),
         "wither" => PreviewText.L("年岁达寿元一半以上", "Age ≥ 50% of lifespan"),
         "craft" => PreviewText.L("炼器或阵法达最高品", "Forge or Array mastered"),

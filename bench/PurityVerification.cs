@@ -10,10 +10,14 @@ using System.Threading.Tasks;
 using ClearChoices;
 using Xgame.Application.Combat;
 using Xgame.Application.Contracts;
+using Xgame.Application.Crafting;
+using Xgame.Application.Cultivation;
 using Xgame.Application.Effects;
+using Xgame.Application.Society;
 using Xgame.Application.World;
 using Xgame.Application.World.Rootless;
 using Xgame.Domain.Content;
+using Xgame.Domain.Society;
 using Xgame.Domain.World;
 using Xgame.GodotPresentation.Navigation;
 using Xgame.GodotPresentation.Ui;
@@ -29,11 +33,11 @@ internal static class PurityVerification
 
     public static int RunPairs()
     {
-        string[] walks = { "story:0", "story:1", "rootless:0", "side:0", "side:1", "road:0" };
+        string[] walks = { "story:0", "story:1", "rootless:0", "side:0", "side:1", "road:0", "build:0" };
         var total = new Dictionary<string, int>(StringComparer.Ordinal);
         bool ok = true;
-        // Three pairs at a time: each process holds the whole game content.
-        foreach (string[] batch in walks.Chunk(3))
+        // Up to three pairs at a time: each process holds the whole game content. DOTNET_PROCESSOR_COUNT=2 runs one pair.
+        foreach (string[] batch in walks.Chunk(Math.Clamp(Environment.ProcessorCount / 2, 1, 3)))
         foreach (var (walk, logs) in batch.Zip(Task.WhenAll(batch.Select(w => Task.WhenAll(Play(w + ":plain"), Play(w + ":hover")))).GetAwaiter().GetResult()))
         {
             string[] plain = Lines(logs[0], "LOG "), hover = Lines(logs[1], "LOG ");
@@ -98,6 +102,7 @@ internal static class PurityVerification
         CombatService.MinorCombatantObserved = _ => Hear("minor");
         WorldSnapshot world = Pinned(Program.CreateTestWorld(content, parts[0] == "rootless", seed: 424242 + variant));
         if (parts[0] == "road") Road(content, world);
+        else if (parts[0] == "build") Build(content, world);
         else if (parts[0] == "side") Side(content, world, variant);
         else Story(content, world, variant, IdleLimit);
 
@@ -354,6 +359,80 @@ internal static class PurityVerification
             if (!start.PlayerCharacter.IsAlive) break;
             if (start.PersonById(cast)?.IsAlive != true) cast = start.Characters.First(c => c.PersonId != start.PlayerPersonId && c.IsAlive).PersonId;
         }
+    }
+
+    // Character, gear, Fortune, gift and workshop tooltips between real actions: refining, taking a Fortune, giving a gift, passing time.
+    private static void Build(JsonContentCatalog content, WorldSnapshot world)
+    {
+        ItemStack[] goods = content.Items.All.Where(i => i.ReserveReason.Length == 0).GroupBy(i => (i.Category, i.Tier)).Select(g => g.First())
+            .Select((i, n) => new ItemStack(i.Id, 1, EntryId: "build." + n, Quality: i.Equipment != null ? 2 : 0,
+                Affix: i.Equipment != null ? new GearAffix("affix.thorns", 1000) : null,
+                Provenance: n % 2 == 0 ? new[] { new ItemProvenanceStep("crafted", "", world.CurrentDate, world.PlayerPersonId) } : null)).ToArray();
+        ItemStack worn = goods.First(s => s.Affix != null);
+        world = WithPlayer(world, world.PlayerCharacter with { Realm = "炼气", RealmStage = 1, SpiritStones = 100000, Possessions = goods, Gear = new[] { new EquippedItem(new[] { "slot.test" }, worn with { EntryId = "build.worn" }) } });
+        GearRefineDefinition rules = content.CraftModel.Refine!;
+        for (int turn = 0; turn < 5 && world.PlayerCharacter.IsAlive; turn++)
+        {
+            WorldSnapshot now = world;
+            if (_hover)
+            {
+                foreach (bool english in new[] { false, true })
+                {
+                    PreviewText.ForceEnglish = english;
+                    Hovering(() => BuildTips(content, now, rules));
+                }
+                PreviewText.ForceEnglish = false;
+            }
+            WorldCharacter me = world.PlayerCharacter;
+            // The next roll after each hover has to be the one the game would have made anyway.
+            Random stream = DeterministicRng.CreateStream(world.WorldSeed, "build", "refine", turn.ToString(), turn);
+            ItemStack piece = me.Items.First(s => s.Affix != null && GearRefineRules.TierOf(s, content.Items.Find(s.ItemId)) < 5);
+            var refined = GearRefineRules.TierUpRoll(piece, content.Items.Find(piece.ItemId), 2, false, rules, stream);
+            IReadOnlyList<string> offer = RealmFormService.Draw(content.Affixes, me, 3, stream, content.CharacterFortunePool);
+            me = RealmFormService.Offer(me with { Possessions = me.Items.Select(s => s.EntryId == piece.EntryId ? refined.Stack : s).ToArray() }, offer);
+            var chosen = RealmFormService.Choose(content.Affixes, content.CharacterFortunePool, me, offer[turn % offer.Count], content.CultivationModel);
+            world = WithPlayer(world, chosen.Person);
+            Log("refine and Fortune", world, new { refined.Succeeded, offer, chosen.Reason });
+
+            RelationLedger relations = RelationLedger.FromSnapshot(world.Relations, world.Favours);
+            MessageLedger messages = MessageLedger.FromSnapshot(world.Messages, new MessagePropagationService());
+            WorldCharacter receiver = world.Characters.First(c => c.PersonId != me.PersonId && c.IsAlive);
+            ItemStack gift = world.PlayerCharacter.Items.First(s => content.Items.Find(s.ItemId)!.Category == "pill");
+            InteractionOutcome given = new InteractionOutcomeService(content).GiftByLetter(world, receiver, relations, messages, GiftBundle.Key(new[] { GiftBundle.Pick.Of(gift, 1) }));
+            world = given.World with { Relations = relations.ToSnapshot() };
+            Log("gift", world, new { given.Lines, relations.State(receiver.PersonId, me.PersonId).AffinityValue });
+            world = Advance(content, world, 30);
+        }
+    }
+
+    private static IReadOnlyDictionary<string, string> BuildTips(JsonContentCatalog content, WorldSnapshot world, GearRefineDefinition rules)
+    {
+        var tips = new Dictionary<string, string>(StringComparer.Ordinal);
+        WorldCharacter me = world.PlayerCharacter;
+        void Show(string id, string tip)
+        {
+            tips.Add(id, tip);
+            Count(tip.Length > 0 ? "build_tips" : "build_tips_empty");
+        }
+        foreach (ItemStack stack in me.Items)
+        {
+            ItemDefinition item = content.Items.Find(stack.ItemId)!;
+            foreach (bool shop in new[] { false, true }) Show($"{stack.EntryId}/{shop}", BuildAndGearPreviewer.BuildItemDeepDetails(content, world, item, stack, shop) + BuildAndGearPreviewer.BuildItemPrefixWarning(content, world, item, stack, shop));
+            if (item.Equipment == null) continue;
+            int tier = GearRefineRules.TierOf(stack, item);
+            Show("refine/" + stack.EntryId, WorldSystemPreviewer.BuildRefineTooltip(new GearRefinePreview(true, "", tier, tier + 1, 6, false, true, 100, 3, 2, 0, rules.TierUpBasePct(Math.Min(5, tier + 1)), 0, 50),
+                new GearRefineRequest(GearRefineKind.TierUp, "", stack.EntryId, Array.Empty<(string, int)>()), rules, content, me));
+            Show("forge/" + stack.EntryId, WorldSystemPreviewer.BuildForgeTooltip(content, new ForgePreview(true, "", "", 6, tier, tier, new[] { item }, null, true, new ForgeScore(content.CraftModel.ForgeRules.QualityBands[2], 0, 0, 0, 0), null, new Dictionary<string, int>(), 1),
+                Array.Empty<(string, int)>(), content.CraftModel.ForgeRules, "炼器", me));
+        }
+        foreach (AffixEntry entry in content.Affixes.TakeableBy("acquired")) Show(entry.Id, BuildAndGearPreviewer.BuildAcquiredAffixNotes(entry, content.Affixes, me, content.Items));
+        foreach (FortuneTraitDefinition trait in content.CharacterFortunePool.Traits) Show(trait.Id, string.Join("\n", BuildAndGearPreviewer.BuildInnateNotes(trait, content.CultivationModel)));
+        foreach (SpiritualRootDefinition root in content.CharacterFortunePool.SpiritualRoots) Show(root.Id, BuildAndGearPreviewer.BuildRootChipTooltip(root, me, known: true));
+        Show("gift", WorldSystemPreviewer.BuildGiftFormulaNote(content));
+        Show("mind", BuildAndGearPreviewer.BuildMindPowerExtra(me, content));
+        var view = RealmCoreService.View(world, me, content);
+        foreach (string pick in new[] { "clan", "heir", "refine" }) Show("soul/" + pick, ProgressionPreviewer.BuildSpiritStrokeTooltip(view, new RealmStrokeCard(pick, pick, "", true), content, me, world));
+        return tips;
     }
 
     private static WorldSnapshot WithPlayer(WorldSnapshot world, WorldCharacter player) =>

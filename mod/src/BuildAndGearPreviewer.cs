@@ -17,44 +17,30 @@ namespace ClearChoices;
 
 public static class BuildAndGearPreviewer
 {
-    public static IReadOnlyList<string> BuildInnateNotes(FortuneTraitDefinition trait)
+    public static IReadOnlyList<string> BuildInnateNotes(FortuneTraitDefinition trait, CultivationModelDefinition model)
     {
         var notes = new List<string>();
-        if (trait.TribulationTierShift > 0)
+        int shift = (int)Math.Round(trait.Effects.Where(e => e.Target == CharacterFortunePoolValidator.BreakthroughFormTierShift).Sum(e => e.Amount));
+        BreakthroughFormTier? sample = model.BreakthroughForm.Tiers.OrderBy(t => t.MinScore).FirstOrDefault(t => t.MinScore > 0);
+        if (shift > 0 && sample != null)
+        {
+            string reached = PreviewText.T(BreakthroughFormRules.Shifted(model.BreakthroughForm, sample, shift).Name);
+            notes.Add(PreviewText.L(
+                $"· 明示机制：突破成色 +{shift} 档（例如根基分 {sample.MinScore} 分即为「{reached}」）。",
+                $"· Mechanics: breakthrough quality +{shift} tier (e.g. score {sample.MinScore} counts as '{reached}')."));
+        }
+
+        if (trait.Effects.Any(e => e.Target.StartsWith("aptitude:", StringComparison.OrdinalIgnoreCase) && e.Amount > 0))
         {
             notes.Add(PreviewText.L(
-                $"· 明示机制：突破成色判定直接 +{trait.TribulationTierShift} 档（例如 9 分即可达「顶」档）。",
-                $"· Mechanics: Breakthrough form tier +{trait.TribulationTierShift} (e.g. score 9 reaches Peak)."));
+                "· 明示机制：各项技艺资质上限为 100，溢出部分不再生效。",
+                "· Mechanics: Craft aptitudes cap at 100; excess above 100 has no effect."));
         }
 
-        foreach (FortuneEffectDefinition eff in trait.Effects)
-        {
-            if (eff.Target.Contains("lifespan", StringComparison.OrdinalIgnoreCase) && eff.Amount > 0)
-            {
-                notes.Add(PreviewText.L(
-                    $"· 明示机制：直接加固定寿元 +{eff.Amount:0.#} 年。",
-                    $"· Mechanics: Flat +{eff.Amount:0.#}y lifespan."));
-            }
-            else if (eff.Target.StartsWith("aptitude:", StringComparison.OrdinalIgnoreCase) && eff.Amount > 0)
-            {
-                notes.Add(PreviewText.L(
-                    "· 明示机制：各项技艺资质上限为 100，溢出部分不再生效。",
-                    "· Mechanics: Craft aptitudes cap at 100; excess above 100 has no effect."));
-            }
-            else if (eff.Target == "body_cultivation_pct" || eff.Target == "mind_cultivation_pct")
-            {
-                string track = eff.Target == "body_cultivation_pct"
-                    ? PreviewText.L("炼体", "Body")
-                    : PreviewText.L("炼神", "Spirit");
-                notes.Add(PreviewText.L(
-                    $"· 明示机制：{track}效率加成按加法汇总后乘算至闭关/研读收益。",
-                    $"· Mechanics: {track} speed % sums additively and multiplies training yield."));
-            }
-        }
-
-        return notes.Distinct(StringComparer.Ordinal).ToList();
+        return notes;
     }
 
+    // Factors are percentages of the affix's standard value: gear usually gives about half, a Fortune its own set value.
     public static string BuildAcquiredAffixNotes(
         AffixEntry entry,
         AffixTableDefinition table,
@@ -62,52 +48,60 @@ public static class BuildAndGearPreviewer
         ItemCatalogDefinition? items,
         bool previewFortunePick = true)
     {
-        var lines = new List<string>();
-        double gearScale = AffixStackRules.GearScaleOf(entry, table);
-        bool minNonStack = entry.LowerIsBetter && !string.Equals(entry.Stacking, "count", StringComparison.Ordinal);
+        // Fortunes without a combat effect never appear on gear, so nothing can stack with them.
+        if (!entry.CombatIds.Any())
+        {
+            return "";
+        }
+        var held = player == null ? null : AffixStackRules.Of(player, table, items)
+            .FirstOrDefault(h => string.Equals(h.Entry.Id, entry.Id, StringComparison.Ordinal));
+        string Value(double factor) => PreviewText.T(AffixTableDefinition.ValueText(entry, factor));
 
-        if (minNonStack)
+        if (!previewFortunePick)
         {
-            lines.Add(PreviewText.L(
-                "· 叠加规则：取最小值（Min），多件同名词条/气运不叠加，只生效最高阶那一条。",
-                "· Stacking: Min() rule — duplicate copies do NOT stack; only the best copy applies."));
-        }
-        else if (string.Equals(entry.Stacking, "count", StringComparison.Ordinal))
-        {
-            lines.Add(PreviewText.L(
-                "· 叠加规则：计数叠层（count），同类多条会同时累加触发次数与强度。",
-                "· Stacking: Counted — multiple copies increase both trigger count and total strength."));
-        }
-        else
-        {
-            lines.Add(PreviewText.L(
-                $"· 叠加规则：数值直接相加（sum）；穿戴装备上按 {gearScale:0.##}× 缩放，后天气运为 1.0×。",
-                $"· Stacking: Additive sum; equipment scales by {gearScale:0.##}× vs 1.0× on acquired fortunes."));
+            return held == null ? "" : PreviewText.L(
+                $"· 身上现有：{held.Copies} 条，合计 {Value(held.Factor)}",
+                $"· On you now: {held.Copies}, {Value(held.Factor)} combined");
         }
 
-        if (player != null)
+        string rule = entry.LowerIsBetter && entry.Stacking != "count"
+            ? PreviewText.L("· 与装备同名词条：只取最好的一份", "· With the same affix on gear: only the best copy counts")
+            : entry.Stacking == "count"
+                ? PreviewText.L("· 与装备同名词条：次数各算", "· With the same affix on gear: each copy has its own uses")
+                : PreviewText.L("· 与装备同名词条：数值相加", "· With the same affix on gear: values add up");
+        if (held == null)
         {
-            var held = AffixStackRules.Of(player, table, items)
-                .FirstOrDefault(h => string.Equals(h.Entry.Id, entry.Id, StringComparison.Ordinal));
-            if (held != null)
-            {
-                double cur = held.Factor;
-                if (previewFortunePick)
-                {
-                    double next = AffixStackRules.CombinedFactor(entry, held.Sources.Select(s => s.Factor).Append(1.0));
-                    lines.Add(PreviewText.L(
-                        $"· 当前持有：{held.Copies} 条（合计倍率 {cur:0.##}×）→ 选此项后：{held.Copies + 1} 条（{next:0.##}×）",
-                        $"· Currently held: {held.Copies} copy/copies ({cur:0.##}×) → after pick: {held.Copies + 1} ({next:0.##}×)"));
-                }
-                else
-                {
-                    lines.Add(PreviewText.L($"· 当前生效：{held.Copies} 条（合计倍率 {cur:0.##}×）",
-                        $"· Currently active: {held.Copies} ({cur:0.##}× combined)"));
-                }
-            }
+            return rule;
         }
+        double next = AffixStackRules.CombinedFactor(entry, held.Sources.Select(s => s.Factor).Append(entry.AcquiredFactor));
+        return rule + "\n" + PreviewText.L(
+            $"· 身上已有 {held.Copies} 条，选后合计：{Value(held.Factor)} → {Value(next)}",
+            $"· You have {held.Copies} now. Combined after this pick: {Value(held.Factor)} → {Value(next)}");
+    }
 
-        return string.Join("\n", lines);
+    // Says nothing when the piece can simply be worn, except that your own work skips a rule it would otherwise break.
+    internal static (TooltipLedger.Tone Tone, string Text)? OvertierNote(WorldCharacter player, ItemStack stack, IContentCatalog content)
+    {
+        int gap = OvertierGearRules.GapOf(player, stack, content.Items, content.CultivationModel);
+        if (gap <= 0)
+        {
+            return null;
+        }
+        OvertierVerdict Verdict(ItemStack piece) => OvertierGearRules.VerdictOf(player, piece, content.Items, content.CultivationModel);
+        switch (Verdict(stack))
+        {
+            case OvertierVerdict.Free:
+                return stack.MadeBy(player.PersonId) && Verdict(stack with { Provenance = null, RefinedById = "" }) != OvertierVerdict.Free
+                    ? (TooltipLedger.Tone.Gain, PreviewText.L($"高出你 {gap} 个境界，但亲手所制，可直接穿戴", $"{gap} {(gap == 1 ? "realm" : "realms")} above you, but your own work can be worn at once"))
+                    : null;
+            case OvertierVerdict.NeedsRefining:
+                return (TooltipLedger.Tone.Plain, PreviewText.L($"高出你 {gap} 个境界，须先炼化禁制 {OvertierGearRules.RefineDays} 日", $"{gap} realm above you: refine its seal for {OvertierGearRules.RefineDays} days first"));
+            case OvertierVerdict.ArraysShort:
+                int need = NatalArtifactRules.EffectiveTier(stack, content.Items.Find(stack.ItemId));
+                return (TooltipLedger.Tone.Loss, PreviewText.L($"高出你 {gap} 个境界，阵法须达 {need} 品方可炼化禁制（现 {player.TierOf("阵法")} 品）", $"{gap} realm above you: refining its seal needs Arrays tier {need} (yours is {player.TierOf("阵法")})"));
+            default:
+                return (TooltipLedger.Tone.Loss, PreviewText.L($"高出你 {gap} 个境界，现在炼化不开，穿不上", $"{gap} realms above you: its seal can't be refined yet, so you can't wear it"));
+        }
     }
 
     public static string BuildRootChipTooltip(
@@ -128,8 +122,14 @@ public static class BuildAndGearPreviewer
             PreviewText.L($"{count} 条（修炼所需修为 {mult:0.#}×）", $"{count} roots ({mult:0.#}× Qi demand)"));
         lb.Row(TooltipLedger.Tone.Muted,
             PreviewText.L("增根代价", "Per Extra Root"),
-            PreviewText.L("每多 1 条灵根，各阶修炼需求永久 +0.5×（金丹以上须五灵根齐备）。",
-                "Each extra root permanently adds +0.5× Qi demand (5 roots required above Golden Core)."));
+            PreviewText.L("每多 1 条灵根，各阶修炼需求永久 +0.5×",
+                "Each extra root permanently adds +0.5× Qi demand"));
+        if (!CultivationGain.OnlyBySword(person))
+        {
+            lb.Row(TooltipLedger.Tone.Muted,
+                PreviewText.L("五行齐备", "All Five"),
+                PreviewText.L("化神突破炼虚时才须五灵根齐备", "Needed only to break through from Soul Formation to Void Refining"));
+        }
         return lb.Build();
     }
 
@@ -216,10 +216,18 @@ public static class BuildAndGearPreviewer
         foreach (string id in stack.Affixes.Select(a => a.Id).Distinct(StringComparer.Ordinal))
         {
             AffixEntry? entry = content.Affixes.EntryById(id);
-            if (entry != null)
+            string held = entry == null ? "" : BuildAcquiredAffixNotes(entry, content.Affixes, player, content.Items, previewFortunePick: false);
+            if (held.Length > 0)
             {
-                lines.Add(PreviewText.T(entry.Name) + "\n" + BuildAcquiredAffixNotes(entry, content.Affixes, player, content.Items, previewFortunePick: false));
+                lines.Add(PreviewText.T(entry!.Name) + "\n" + held);
             }
+        }
+
+        if (def.Equipment != null && player != null && !ItemInstanceAppraisal.IsVeiled(stack)
+            && !(stack.EntryId.Length > 0 && player.Worn.Any(w => w.Item.EntryId == stack.EntryId))
+            && OvertierNote(player, stack, content) is { } wear)
+        {
+            lines.Add(PreviewText.L("· 穿戴：", "· Wearing: ") + wear.Text);
         }
 
         if (def.Equipment != null && content.CombatModel.Gear is { UntieredStats: { Count: > 0 } stats } gear)

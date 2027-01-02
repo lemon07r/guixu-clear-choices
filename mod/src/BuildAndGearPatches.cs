@@ -31,8 +31,8 @@ internal static class BuildAndGearPatches
         PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(FortuneTip), nameof(FortuneTip.Innate)),
             typeof(BuildAndGearPatches), postfix: nameof(AfterFortuneInnate));
 
-        PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(FortuneChoiceView), nameof(FortuneChoiceView.TipAt)),
-            typeof(BuildAndGearPatches), postfix: nameof(AfterFortuneTipAt));
+        PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(FortuneChoiceView), "Card"),
+            typeof(BuildAndGearPatches), postfix: nameof(AfterFortuneCard));
 
         PatchUtil.TryPatch(harmony, AccessTools.Method(typeof(CharacterSheet), "BuildRoots"),
             typeof(BuildAndGearPatches), postfix: nameof(AfterSheetBuildRoots));
@@ -53,12 +53,12 @@ internal static class BuildAndGearPatches
             typeof(BuildAndGearPatches), postfix: nameof(AfterPillPoolSync));
     }
 
-    private static void AfterFortuneInnate(FortuneTraitDefinition trait, ref IReadOnlyList<string> __result)
+    private static void AfterFortuneInnate(FortuneTraitDefinition trait, IContentCatalog content, ref IReadOnlyList<string> __result)
     {
         if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowBuildAndGearDetails) return;
         try
         {
-            var extra = BuildAndGearPreviewer.BuildInnateNotes(trait);
+            var extra = BuildAndGearPreviewer.BuildInnateNotes(trait, content.CultivationModel);
             if (extra.Count == 0) return;
             var merged = __result.ToList();
             merged.AddRange(extra);
@@ -67,14 +67,16 @@ internal static class BuildAndGearPatches
         catch { }
     }
 
-    private static void AfterFortuneTipAt(AffixEntry entry, ref string __result)
+    // Only cards on offer: the character sheet lists held Fortunes with the same TipAt text, for other people too.
+    private static void AfterFortuneCard(IContentCatalog content, AffixEntry entry, ref FortuneChoiceCard __result)
     {
         if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowBuildAndGearDetails) return;
         try
         {
-            if (!LiveContext.TryGet(out ScreenContext? ctx, out _, out WorldCharacter? player) || ctx == null) return;
-            string extra = BuildAndGearPreviewer.BuildAcquiredAffixNotes(entry, ctx.Content.Affixes, player, ctx.Content.Items);
-            __result = PatchUtil.MergeTooltip(__result, extra);
+            LiveContext.TryGet(out _, out _, out WorldCharacter? player);
+            string extra = BuildAndGearPreviewer.BuildAcquiredAffixNotes(entry, content.Affixes, player, content.Items);
+            if (extra.Length == 0 || __result.Lines.Count == 0) return;
+            __result = __result with { Lines = __result.Lines.SkipLast(1).Append(PatchUtil.MergeTooltip(__result.Lines[^1], extra)).ToArray() };
         }
         catch { }
     }

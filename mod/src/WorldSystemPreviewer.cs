@@ -4,6 +4,7 @@ using System.Linq;
 using Xgame.Application.Beasts;
 using Xgame.Application.Contracts;
 using Xgame.Application.Crafting;
+using Xgame.Application.Society;
 using Xgame.Application.World;
 using Xgame.Domain.Content;
 using Xgame.Domain.Cultivation;
@@ -19,7 +20,9 @@ public static class WorldSystemPreviewer
         ForgePreview preview,
         IReadOnlyList<(string ItemId, int Quantity)> placed,
         ForgeModelDefinition forge,
-        string? discipline = null)
+        string? discipline = null,
+        WorldCharacter? crafter = null,
+        bool commissioned = false)
     {
         var lb = new PreviewText.LedgerBuilder(14);
         string discLabel = discipline switch
@@ -62,10 +65,21 @@ public static class WorldSystemPreviewer
                 name, $"{pct:0.#}%");
         }
 
+        // The piece as it will come out: your own work carries your name, a commissioned one nobody's.
+        if (crafter != null && preview.Candidates.FirstOrDefault(c => c.Equipment != null) is { } made)
+        {
+            var maker = new ItemProvenanceStep("crafted", "", default!, commissioned ? "" : crafter.PersonId);
+            if (BuildAndGearPreviewer.OvertierNote(crafter, GameCompat.Create<ItemStack>(made.Id, 1) with { Provenance = new[] { maker } }, content) is { } wear)
+            {
+                lb.Row(wear.Tone, PreviewText.L("成品穿戴", "Wearing the Result"), wear.Text);
+            }
+        }
+
         return lb.Build();
     }
 
-    public static string BuildRefineTooltip(GearRefinePreview preview, GearRefineRequest request, GearRefineDefinition rules)
+    public static string BuildRefineTooltip(GearRefinePreview preview, GearRefineRequest request, GearRefineDefinition rules,
+        IContentCatalog? content = null, WorldCharacter? player = null)
     {
         // The service computes a chance before checking whether the operation is allowed.
         if (!preview.CanStart) return "";
@@ -87,6 +101,13 @@ public static class WorldSystemPreviewer
                     ? PreviewText.L($"成功后品质降一档（{preview.Quality} → {preview.Quality - 1}）",
                         $"On success, quality drops one step ({preview.Quality} → {preview.Quality - 1})")
                     : PreviewText.L("成功后品质保持不变", "On success, quality stays the same"));
+        }
+
+        // The game itself warns about a piece you have on.
+        if (request.Kind == GearRefineKind.TierUp && content != null && player?.Items.FirstOrDefault(i => i.EntryId.Length > 0 && i.EntryId == request.EntryId) is { } piece
+            && BuildAndGearPreviewer.OvertierNote(player, piece with { NatalTier = preview.Tier + 1, RefinedById = "" }, content) is { } wear)
+        {
+            lb.Row(wear.Tone, PreviewText.L("升品后穿戴", "Wearing It Afterwards"), wear.Text);
         }
 
         return lb.Build();
@@ -300,11 +321,27 @@ public static class WorldSystemPreviewer
         return lb.Build();
     }
 
-    public static string BuildGiftFormulaNote()
+    // Base values of InteractionOutcomeService.RecordPlayerGift; nothing here depends on who receives the gift.
+    public static string BuildGiftFormulaNote(IContentCatalog content)
     {
-        return PreviewText.L(
-            "赠礼好感机制：亲手炼制物品享 3× 加成；若对方高于你多个大境界，好感收益逐境衰减。",
-            "Gift affinity: self-crafted items grant 3× affinity; higher-realm recipients incur realm-gap decay.");
+        if (content.PlayerGoodwillModel.Gift is not { } gift)
+        {
+            return "";
+        }
+        var lb = new PreviewText.LedgerBuilder(12);
+        lb.Group(PreviewText.L("每件礼物的基础好感", "Base Affinity per Gift"));
+        lb.Row(TooltipLedger.Tone.Plain, PreviewText.L("品阶对比对方境界", "Gift Tier vs Their Realm"),
+            PreviewText.L($"高于 +{gift.Base.Above} · 相当 +{gift.Base.Level} · 低一境 +{gift.Base.BelowOne} · 更低 +{gift.Base.BelowTwoOrMore}",
+                $"above +{gift.Base.Above} · equal +{gift.Base.Level} · one below +{gift.Base.BelowOne} · lower +{gift.Base.BelowTwoOrMore}"));
+        lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("成品", "Finished Goods"),
+            PreviewText.L($"×{gift.CraftedFactor}（丹药、装备、书籍等，买来的也算；原材料不加）", $"×{gift.CraftedFactor} (pills, gear, books and so on, bought ones too; not raw materials)"));
+        lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("稀有 / 天材地宝", "Rare / Wonder"),
+            $"×{gift.RarityFactor.GetValueOrDefault("rare", 1)} / ×{gift.RarityFactor.GetValueOrDefault("wonder", 1)}");
+        lb.Row(TooltipLedger.Tone.Gain, PreviewText.L("合心意 / 急需 / 贺喜", "Liked / Urgent / Congratulation"),
+            $"×{gift.LikedFactor:0.##} / +{gift.UrgentBonus} / +{gift.CongratsBonus}");
+        lb.Row(TooltipLedger.Tone.Loss, PreviewText.L("连续送礼", "Repeat Gifts"),
+            PreviewText.L($"{GiftBundle.DecayDays} 日内对同一人每多送一件，好感再 ×{GiftBundle.DecayPerGift:0.##}", $"each further gift to the same person within {GiftBundle.DecayDays} days: another ×{GiftBundle.DecayPerGift:0.##}"));
+        return lb.Build();
     }
 
     public static string BuildClanAndSocialNote(IContentCatalog? content = null)

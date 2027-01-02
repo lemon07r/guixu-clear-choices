@@ -118,11 +118,6 @@ internal static class WaveVerification
         assert(danTip.Contains($"{RealmCoreRules.FoundationOfferSize} 类") && danTip.Contains($"{RealmCoreRules.FoundationKeptSize} 个"),
             $"Foundation stroke tooltip should mention live offer ({RealmCoreRules.FoundationOfferSize}) and kept ({RealmCoreRules.FoundationKeptSize}) counts:\n{danTip}");
 
-        // Spirit stroke tooltip (clan vs heir vs insight)
-        var clanCard = new RealmStrokeCard("clan", "散给族人", "荫及同郡族人同门", true);
-        string spiritTip = ProgressionPreviewer.BuildSpiritStrokeTooltip(view, clanCard, catalog, player, world);
-        assert(spiritTip.Contains("55%") && spiritTip.Contains("散给族人"), $"Spirit clan pick #1 should show 55%:\n{spiritTip}");
-
         // Samsara option odds must sit inside the band the game words them with, at every stat level
         SamsaraLifeDefinition lifeData = catalog.SamsaraLife;
         SamsaraModelDefinition lifeModel = catalog.SamsaraModel;
@@ -167,7 +162,7 @@ internal static class WaveVerification
         assert(LoreCorrectionPreviewer.CorrectTermGloss("丹毒", "base", model).Contains(model.InjuryModel.ToxinThresholdBase.ToString()),
             "TermOf(丹毒) should mention the live base cap");
 
-        Console.WriteLine("  PASS: Hunyuan halving, Spirit 55% clan formula, Samsara odds, Puppet/Term corrections.");
+        Console.WriteLine("  PASS: Hunyuan halving, Samsara odds, Puppet/Term corrections.");
     }
 
     private static void VerifyWave3(JsonContentCatalog catalog, WorldSnapshot world, Action<bool, string> assert)
@@ -181,7 +176,7 @@ internal static class WaveVerification
         if (bloodpay != null)
         {
             string note = BuildAndGearPreviewer.BuildAcquiredAffixNotes(bloodpay, catalog.Affixes, player, catalog.Items);
-            assert(note.Contains("Min") || note.Contains("不叠加"), $"bloodpay should warn non-stacking:\n{note}");
+            assert(note.Contains("只取最好的一份"), $"bloodpay should warn non-stacking:\n{note}");
         }
 
         // Spiritual Root demand & root chip tooltip
@@ -434,7 +429,6 @@ internal static class WaveVerification
         var tribulation = catalog.CultivationModel.Tribulation;
         assert(WorldSystemPreviewer.BuildBeastTribulationTooltip(trial, catalog.CultivationModel).Contains($"最多 {tribulation.AutoPillLimit} 次"),
             "Beast tribulation missing live auto-dose limit");
-        assert(WorldSystemPreviewer.BuildGiftFormulaNote().Contains("3×"), "Gift note missing 3x bonus");
         assert(WorldSystemPreviewer.BuildClanAndSocialNote().Contains("5"), "Clan note missing Tier 5 cap");
 
         // V1.0.1 checks: Array DeployerFactor, SettlementOwner non-lying, Rootless Sword, TaskGuidanceService

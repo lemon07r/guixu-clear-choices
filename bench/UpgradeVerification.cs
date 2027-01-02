@@ -10,6 +10,7 @@ using Xgame.Application.Beasts;
 using Xgame.Application.Combat;
 using Xgame.Application.Contracting;
 using Xgame.Application.Contracts;
+using Xgame.Application.Crafting;
 using Xgame.Application.Cultivation;
 using Xgame.Application.Effects;
 using Xgame.Application.Items;
@@ -37,6 +38,8 @@ internal static class UpgradeVerification
         VerifyChanceHidden(catalog, world, assert);
         VerifyRolls(catalog, world, assert);
         VerifyShopContext(catalog, world, assert);
+        VerifyRulesAsPlayed(catalog, world, assert);
+        VerifyWearNotes(catalog, world, assert);
         RealRollVerification.Run(catalog, world, assert);
     }
 
@@ -428,6 +431,158 @@ internal static class UpgradeVerification
         }
         assert(varied > 0, "No beast is close enough in strength to test the escape chance");
         Console.WriteLine($"  PASS: rolls noted, game streams untouched; {varied} beast match-ups depend on the beast's stage and say so.");
+    }
+
+    private static string English(Func<string> build)
+    {
+        PreviewText.ForceEnglish = true;
+        try { return build(); }
+        finally { PreviewText.ForceEnglish = false; }
+    }
+
+    // Each expected number comes from playing the choice through the game's own code, not from the previewer's formula.
+    private static void VerifyRulesAsPlayed(JsonContentCatalog catalog, WorldSnapshot world, Action<bool, string> assert)
+    {
+        Console.WriteLine("\n=== [21] Displayed Rules Match the Game's Own Results ===");
+        WorldCharacter player = world.PlayerCharacter;
+        CultivationModelDefinition model = catalog.CultivationModel;
+
+        // Fortunes: what the affix is worth now and after taking the Fortune, in the affix's own units.
+        ItemDefinition robe = catalog.Items.All.First(i => i.Equipment != null && i.Tier == 1 && !ArtifactRules.IsArtifact(i) && !SwordGearRules.IsSword(i));
+        int offers = 0;
+        foreach (AffixEntry entry in catalog.Affixes.TakeableBy("acquired").Where(e => e.CombatIds.Any() && e.Allows("gear")))
+        {
+            var piece = new ItemStack(robe.Id, 1, EntryId: "worn.test", Quality: 2, Affix: new GearAffix(entry.Id, 1000));
+            WorldCharacter wearing = player with { Gear = new[] { new EquippedItem(new[] { "slot.test" }, piece) } };
+            WorldCharacter taken = RealmFormService.Settle(catalog.CharacterFortunePool, wearing, entry, "breakthrough", "");
+            string Worth(WorldCharacter who) => AffixTableDefinition.ValueText(entry, AffixStackRules.Of(who, catalog.Affixes, catalog.Items).Single(h => h.Entry.Id == entry.Id).Factor);
+            string note = BuildAndGearPreviewer.BuildAcquiredAffixNotes(entry, catalog.Affixes, wearing, catalog.Items);
+            assert(note.Contains($"{Worth(wearing)} → {Worth(taken)}"), $"{entry.Id} is worth {Worth(wearing)} now and {Worth(taken)} once taken, but the offer says:\n{note}");
+            offers++;
+        }
+        assert(offers > 20, $"Only {offers} Fortunes overlap with gear, so the check proved little");
+
+        // Innate traits: every claim about quality tiers and lifespan.
+        foreach (FortuneTraitDefinition trait in catalog.CharacterFortunePool.Purchasable)
+        {
+            string notes = string.Join("\n", BuildAndGearPreviewer.BuildInnateNotes(trait, model));
+            WorldCharacter born = player with { Profile = player.Profile with { InnatePanel = trait.Effects.GroupBy(e => e.Target).ToDictionary(g => g.Key, g => g.Sum(e => e.Amount)) } };
+            bool lifts = BreakthroughFormRules.TierShiftOf(born) > 0;
+            assert(notes.Contains("成色") == lifts, $"{trait.Id} {(lifts ? "raises" : "doesn't raise")} the breakthrough quality:\n{notes}");
+            if (lifts)
+            {
+                var claim = System.Text.RegularExpressions.Regex.Match(notes, @"(\d+) 分即为「(.)」");
+                assert(claim.Success && BreakthroughFormRules.TierOf(born, model.BreakthroughForm, int.Parse(claim.Groups[1].Value)).Name == claim.Groups[2].Value, $"{trait.Id}: wrong example:\n{notes}");
+            }
+            assert(!notes.Contains("寿元") && !notes.Contains("效率"), $"{trait.Id}: the game's summary already says this correctly:\n{notes}");
+        }
+
+        // All five roots are needed only to leave Soul Formation.
+        string root = BuildAndGearPreviewer.BuildRootChipTooltip(catalog.CharacterFortunePool.SpiritualRoots.First(), player, known: true);
+        string[] blocked = model.Realms.Select(r => r.Id).Where(id => CultivationService.FiveElementGap(player with { Realm = id, Profile = player.Profile with { SpiritualRootIds = new[] { "fire" } } }).Length > 0).ToArray();
+        assert(blocked.SequenceEqual(new[] { "化神" }) && root.Contains("化神") && !root.Contains("金丹"), $"Missing roots block leaving [{string.Join(", ", blocked)}], but the chip says:\n{root}");
+
+        // Soul Formation cards: the game explains the card itself, so only the conditions for each insight are added.
+        RealmCoreView view = RealmCoreService.View(world, player, catalog);
+        string soul = ProgressionPreviewer.BuildSpiritStrokeTooltip(view, new RealmStrokeCard("refine", "凝练元神", "", true), catalog, player, world);
+        string soulEn = English(() => ProgressionPreviewer.BuildSpiritStrokeTooltip(view, new RealmStrokeCard("clan", "坐镇一方", "", true), catalog, player, world));
+        assert(!soul.Contains("有误") && !soul.Contains("散给族人") && !soul.Contains("在世至亲") && RealmCoreRules.Insights.All(i => soul.Contains(RealmCoreRules.InsightName(i))), $"Soul card:\n{soul}");
+        assert(!soulEn.Contains("Vanilla") && !soulEn.Contains("Severing") && !soulEn.Contains("living close"), $"Soul card (EN):\n{soulEn}");
+        foreach (string stale in new[] { "原版", "散给族人", "Vanilla" })
+        {
+            string cards = ProgressionPreviewer.BuildGoldenStrokeTooltip(view, new RealmStrokeCard("vigor", "", "", true), model)
+                + ProgressionPreviewer.BuildInfantStrokeTooltip(view, new RealmStrokeCard("vigor", "", "", true), model, null, null);
+            assert(!cards.Contains(stale), $"The game no longer has the text this corrects ({stale}):\n{cards}");
+        }
+
+        // Gifts: every number shown has to be the one the game's formula gives.
+        PlayerGiftGoodwillDefinition gift = catalog.PlayerGoodwillModel.Gift!;
+        string Gift() => WorldSystemPreviewer.BuildGiftFormulaNote(catalog);
+        string given = Gift(), givenEn = English(Gift);
+        ItemDefinition pill = catalog.Items.All.First(i => i.Category == "pill" && i.Rarity is not ("rare" or "wonder"));
+        assert(gift.GiftValue(0, pill, false) == gift.Base.Level * gift.CraftedFactor && !given.Contains("亲手") && !givenEn.Contains("self-crafted"), $"A bought pill counts as finished goods too:\n{given}\n{givenEn}");
+        foreach (string number in new[] { $"+{gift.Base.Above}", $"+{gift.Base.Level}", $"+{gift.Base.BelowOne}", $"×{gift.CraftedFactor}", $"×{gift.RarityFactor["wonder"]}", $"×{GiftBundle.Factor(1):0.##}", $"{GiftBundle.DecayDays}" })
+        {
+            assert(given.Contains(number) && givenEn.Contains(number), $"Gift note misses {number}:\n{given}\n{givenEn}");
+        }
+
+        foreach (CombatMethodDefinition move in catalog.CombatMethods)
+        {
+            string tip = CombatPreviewer.BuildMethodExtraTooltip(catalog, player, move);
+            if (tip.Contains("五行联动"))
+            {
+                assert(false, $"{move.Id}: the game has no general elemental chain:\n{tip}");
+                break;
+            }
+        }
+        Console.WriteLine($"  PASS: {offers} Fortune offers played through, innate traits, roots, soul cards, gifts and moves.");
+    }
+
+    // What a tooltip says about wearing a piece, against the verdict the game gives when the player tries to put it on.
+    private static void VerifyWearNotes(JsonContentCatalog catalog, WorldSnapshot world, Action<bool, string> assert)
+    {
+        Console.WriteLine("\n=== [22] Wearing Gear Above Your Realm ===");
+        WorldCharacter player = world.PlayerCharacter with { Realm = "炼气", RealmStage = 1, Gear = Array.Empty<EquippedItem>() };
+        ItemDefinition Gear(int tier) => catalog.Items.All.First(i => i.Equipment != null && i.Tier == tier && !ArtifactRules.IsArtifact(i) && !SwordGearRules.IsSword(i));
+        ItemStack Piece(int tier, string maker = "", string refiner = "") => new(Gear(tier).Id, 1, EntryId: "piece.test", Quality: 2, RefinedById: refiner,
+            Provenance: new[] { new ItemProvenanceStep("crafted", "recipe.test", world.CurrentDate, maker) });
+        string Tip(WorldCharacter who, ItemStack stack, bool shop = false) => BuildAndGearPreviewer.BuildItemDeepDetails(catalog, WithPlayer(world, who), catalog.Items.Find(stack.ItemId)!, stack, shop);
+        WorldCharacter arrayist = player with { Crafts = CraftState.Empty with { Tiers = new Dictionary<string, int> { ["阵法"] = 5 } } };
+
+        string me = player.PersonId;
+        DifficultyKnobs before = PlayerDifficulty.Knobs;
+        string owner = PlayerDifficulty.PersonId;
+        try
+        {
+            foreach (DifficultyKnobs knobs in new[] { before with { FreeOvertierGear = false, OvertierNeedsArrays = false }, before with { FreeOvertierGear = false, OvertierNeedsArrays = true }, before with { FreeOvertierGear = true } })
+            {
+                PlayerDifficulty.Set(me, knobs);
+                foreach (WorldCharacter who in new[] { player, arrayist })
+                foreach (int tier in new[] { 1, 2, 3, 5 })
+                foreach (ItemStack stack in new[] { Piece(tier), Piece(tier, maker: me), Piece(tier, maker: "someone"), Piece(tier, refiner: me) })
+                {
+                    OvertierVerdict verdict = OvertierGearRules.VerdictOf(who, stack, catalog.Items, catalog.CultivationModel);
+                    string tip = Tip(who, stack), en = English(() => Tip(who, stack));
+                    bool own = stack.MadeBy(me) && tier > 1 && !knobs.FreeOvertierGear;
+                    string expected = verdict switch
+                    {
+                        OvertierVerdict.NeedsRefining => $"须先炼化禁制 {OvertierGearRules.RefineDays} 日",
+                        OvertierVerdict.ArraysShort => $"阵法须达 {tier} 品",
+                        OvertierVerdict.Sealed => "现在炼化不开，穿不上",
+                        _ => own ? "亲手所制，可直接穿戴" : ""
+                    };
+                    assert(expected.Length == 0 ? !tip.Contains("穿戴：") && !en.Contains("Wearing:") : tip.Contains(expected) && en.Contains("Wearing:"), $"Tier {tier}, {verdict}, own={own}: expected \"{expected}\":\n{tip}\n{en}");
+                }
+            }
+
+            PlayerDifficulty.Set(me, before with { FreeOvertierGear = false, OvertierNeedsArrays = false });
+            ItemStack found = Piece(3);
+            assert(!Tip(player with { Gear = new[] { new EquippedItem(new[] { "slot.test" }, found) } }, found).Contains("穿戴："), "A piece you have on needs no note");
+
+            // Raising a tier clears an earlier refinement but not your own authorship: play the upgrade, then ask the game.
+            GearRefineDefinition rules = catalog.CraftModel.Refine!;
+            foreach (var (stack, text) in new[] { (Piece(1, maker: me), "亲手所制，可直接穿戴"), (Piece(1), "须先炼化禁制"), (Piece(2, refiner: me), "穿不上") })
+            {
+                int tier = GearRefineRules.TierOf(stack, catalog.Items.Find(stack.ItemId));
+                var request = new GearRefineRequest(GearRefineKind.TierUp, "", stack.EntryId, Array.Empty<(string, int)>());
+                var preview = new GearRefinePreview(true, "", tier, tier + 1, 6, false, true, 100, 3, 2, 0, rules.TierUpBasePct(tier + 1), 0, 100);
+                string tip = WorldSystemPreviewer.BuildRefineTooltip(preview, request, rules, catalog, player with { Possessions = new[] { stack } });
+                ItemStack raised = Enumerable.Range(0, 500).Select(i => GearRefineRules.TierUpRoll(stack, catalog.Items.Find(stack.ItemId), 2, false, rules, new Random(i))).First(r => r.Succeeded).Stack with { RefinedById = "" };
+                OvertierVerdict after = OvertierGearRules.VerdictOf(player, raised, catalog.Items, catalog.CultivationModel);
+                assert(tip.Contains(text) && (after == OvertierVerdict.Free) == text.Contains("可直接"), $"Tier {tier} to {tier + 1} ends as {after}, expected \"{text}\":\n{tip}");
+            }
+
+            var score = new ForgeScore(catalog.CraftModel.ForgeRules.QualityBands[2], 0, 0, 0, 0);
+            string Forge(int tier, bool hired) => WorldSystemPreviewer.BuildForgeTooltip(catalog, new ForgePreview(true, "", "", 6, tier, tier, new[] { Gear(tier) }, null, true, score, null, new Dictionary<string, int>(), 1),
+                Array.Empty<(string, int)>(), catalog.CraftModel.ForgeRules, "炼器", player, hired);
+            assert(Forge(2, false).Contains("可直接穿戴") && Forge(2, true).Contains("须先炼化禁制") && !Forge(1, false).Contains("穿戴") && !Forge(1, true).Contains("穿戴"),
+                $"Forging above your realm:\n{Forge(2, false)}\n{Forge(2, true)}\n{Forge(1, false)}");
+        }
+        finally
+        {
+            PlayerDifficulty.Set(owner, before);
+        }
+        Console.WriteLine("  PASS: tooltips agree with the game's verdict for found, own, commissioned and refined gear, and after upgrades.");
     }
 
     private static void VerifyShopContext(JsonContentCatalog catalog, WorldSnapshot world, Action<bool, string> assert)

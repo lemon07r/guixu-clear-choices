@@ -153,7 +153,7 @@ internal static class ProgressionPatches
                 {
                     LiveContext.TryGet(out ScreenContext? ctx, out WorldSnapshot? world, out WorldCharacter? player);
                     string tip = ProgressionPreviewer.BuildSpiritStrokeTooltip(view, card, ctx?.Content, player, world);
-                    PatchUtil.SetTooltip(__result, title, tip, append: false);
+                    PatchUtil.SetTooltip(__result, "", tip, append: true);
                 }
             }
             else if (!string.IsNullOrEmpty(title))

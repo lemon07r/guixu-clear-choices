@@ -53,6 +53,9 @@ internal static class WorldSystemPatches
 
     private static readonly AccessTools.FieldRef<FactionPanel, VBoxContainer>? FactionOverviewRef =
         PatchUtil.SafeFieldRef<FactionPanel, VBoxContainer>("_overview");
+    private static readonly AccessTools.FieldRef<InteractionPanel, ScreenContext>? InteractionContextRef =
+        PatchUtil.SafeFieldRef<InteractionPanel, ScreenContext>("_context");
+    private static readonly MethodInfo? GiftHealRow = AccessTools.Method(typeof(InteractionPanel), "IsHealRow");
     private static readonly AccessTools.FieldRef<FactionPanel, ScreenContext>? FactionContextRef =
         PatchUtil.SafeFieldRef<FactionPanel, ScreenContext>("_context");
 
@@ -115,7 +118,7 @@ internal static class WorldSystemPatches
             var preview = new CraftingService(ctx.Content).PreviewForge(world, world.PlayerPersonId,
                 req.SlotId, recipe.ForgeClass, placed, req.Commissioned, req.Pick, req.Tool);
             var forge = ctx.Content.CraftModel.ForgeOf(recipe.CraftDiscipline) ?? ctx.Content.CraftModel.ForgeRules;
-            string tip = WorldSystemPreviewer.BuildForgeTooltip(ctx.Content, preview, placed, forge, recipe.CraftDiscipline);
+            string tip = WorldSystemPreviewer.BuildForgeTooltip(ctx.Content, preview, placed, forge, recipe.CraftDiscipline, world.PlayerCharacter, req.Commissioned);
             if (tip.Length > 0)
             {
                 string title = recipe.CraftDiscipline switch
@@ -143,7 +146,7 @@ internal static class WorldSystemPatches
             if (ctx.Content.CraftModel.Refine is not GearRefineDefinition rules) return;
 
             var preview = GearRefineService.Preview(world, ctx.Content, world.PlayerPersonId, req);
-            string tip = WorldSystemPreviewer.BuildRefineTooltip(preview, req, rules);
+            string tip = WorldSystemPreviewer.BuildRefineTooltip(preview, req, rules, ctx.Content, world.PlayerCharacter);
             if (tip.Length > 0)
             {
                 PatchUtil.SetTooltip(slotBtn, PreviewText.L("重炼机制", "Refine Mechanics"), tip, append: true);
@@ -316,16 +319,18 @@ internal static class WorldSystemPatches
         catch { }
     }
 
-    private static void AfterBuildGiftBag(InteractionPanel __instance)
+    // The same bag serves healing pills, which earn no gift affinity, and taking supplies from someone.
+    private static void AfterBuildGiftBag(InteractionPanel __instance, object row, bool supplies)
     {
         if (!ModConfig.Current.Enabled || !ModConfig.Current.ShowSocialAndWorldDetails) return;
         try
         {
+            if (supplies || InteractionContextRef == null || GiftHealRow == null || GiftHealRow.Invoke(null, new[] { row }) is true) return;
             Control? bag = FindByName(__instance, "GiftBag") ?? FindByName(__instance, "InteractionGift");
             if (bag != null)
             {
                 PatchUtil.SetTooltip(bag, PreviewText.L("赠礼机制", "Gift Mechanics"),
-                    WorldSystemPreviewer.BuildGiftFormulaNote(), append: true);
+                    WorldSystemPreviewer.BuildGiftFormulaNote(InteractionContextRef(__instance).Content), append: true);
             }
         }
         catch { }
